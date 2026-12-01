@@ -38,6 +38,9 @@ with app.app_context():
             if 'role' not in cols:
                 db.session.execute(text("ALTER TABLE slesar_milestones ADD COLUMN role VARCHAR(64) DEFAULT 'slesar'"))
                 db.session.commit()
+            if db.engine.dialect.name == 'postgresql':
+                db.session.execute(text("ALTER TABLE photo_reports ALTER COLUMN timestamp TYPE VARCHAR(32)"))
+                db.session.commit()
         except Exception as mig_err:
             db.session.rollback()
             print(f"[DB MIGRATION INFO] {mig_err}")
@@ -673,7 +676,7 @@ def add_photo_report():
         category=data.get('category', 'boshqa'),
         building=data.get('building'),
         image_url=image_url,
-        timestamp=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        timestamp=datetime.now().strftime('%Y-%m-%d %H:%M'),
         notes=data.get('notes')
     )
     db.session.add(photo)

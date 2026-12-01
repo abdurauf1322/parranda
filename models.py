@@ -231,7 +231,7 @@ class PhotoReportModel(db.Model):
     category = db.Column(db.String(64), nullable=False) # hisoblagich, plomba, tuxum_yuklash, surveillance, sanitariya, diagnostika, boshqa
     building = db.Column(db.String(64), nullable=True)
     image_url = db.Column(db.Text, nullable=False)
-    timestamp = db.Column(db.String(16), nullable=False)
+    timestamp = db.Column(db.String(32), nullable=False)
     notes = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(32), default='kutilmoqda') # kutilmoqda, tasdiqlandi, rad_etildi
     verified_by = db.Column(db.String(128), nullable=True)
@@ -264,7 +264,7 @@ class ChatMessageModel(db.Model):
     sender_role = db.Column(db.String(64), nullable=False)
     sender_branch = db.Column(db.String(64), nullable=True)
     message = db.Column(db.Text, nullable=False)
-    timestamp = db.Column(db.String(16), nullable=False)
+    timestamp = db.Column(db.String(32), nullable=False)
     is_announcement = db.Column(db.Boolean, default=False)
     attachment_url = db.Column(db.Text, nullable=True)
     attachment_type = db.Column(db.String(32), nullable=True) # audio, image, file

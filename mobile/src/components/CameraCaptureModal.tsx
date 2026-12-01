@@ -31,8 +31,9 @@ export const CameraCaptureModal: React.FC<Props> = ({ visible, onClose, onCaptur
         quality: 0.55,
         base64: true,
       });
-      if (photo?.base64) {
-        const cleanBase64 = photo.base64.replace(/^data:image\/\w+;base64,/, '');
+      const raw = photo?.base64 || (photo?.uri?.startsWith('data:image') ? photo.uri : null);
+      if (raw) {
+        const cleanBase64 = raw.replace(/^data:image\/\w+;base64,/, '');
         await onCapture(cleanBase64);
         onClose();
       }
