@@ -480,7 +480,7 @@ export const KoproqScreen: React.FC = () => {
                         await api.delete(`/api/photos/${selectedPhoto.id}`);
                         setSelectedPhoto(null);
                         await loadData();
-                      } catch {}
+                      } catch { }
                     }}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10 }}
                   >

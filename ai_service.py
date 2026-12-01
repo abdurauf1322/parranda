@@ -91,7 +91,7 @@ def analyze_voice_audio(filename: str, audio_bytes: bytes, role: str) -> dict:
     )
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.8-flash",
         contents=[
             types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
             prompt,
@@ -325,7 +325,7 @@ def ask_farm_ai_analyst(question: str, role: str, user_name: str) -> str:
     if client:
         from google.genai import types
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.8-flash",
             contents=f"{system_prompt}\n\nSavol: {question}",
             config=types.GenerateContentConfig(temperature=0.2),
         )
