@@ -6,12 +6,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0F172A"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "uz.uychiparranda.mobile",
@@ -56,11 +50,12 @@
         }
       ],
       [
-        "expo-av",
+        "expo-audio",
         {
           "microphonePermission": "Ovozli hisobot yuborish uchun mikrofonga ruxsat bering."
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "extra": {
       "eas": {

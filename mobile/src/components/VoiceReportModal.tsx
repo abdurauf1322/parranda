@@ -9,7 +9,12 @@ import {
   Platform,
   Alert,
 } from 'react-native';
-import { Audio } from 'expo-av';
+import {
+  useAudioRecorder,
+  AudioModule,
+  RecordingPresets,
+  setAudioModeAsync,
+} from 'expo-audio';
 import { Mic, Square, CheckCircle2, RotateCcw, X } from 'lucide-react-native';
 import { api, API_BASE_URL } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -23,6 +28,7 @@ interface Props {
 
 export const VoiceReportModal: React.FC<Props> = ({ visible, onClose, onSaved }) => {
   const { user } = useAuth();
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -30,7 +36,6 @@ export const VoiceReportModal: React.FC<Props> = ({ visible, onClose, onSaved })
   const [extracted, setExtracted] = useState<any | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const nativeRecRef = useRef<Audio.Recording | null>(null);
   const webRecorderRef = useRef<any>(null);
   const webChunksRef = useRef<Blob[]>([]);
 
@@ -61,19 +66,17 @@ export const VoiceReportModal: React.FC<Props> = ({ visible, onClose, onSaved })
         return;
       }
 
-      const perm = await Audio.requestPermissionsAsync();
+      const perm = await AudioModule.requestRecordingPermissionsAsync();
       if (!perm.granted) {
         setError('Mikrofon ruxsati berilmadi');
         return;
       }
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
       });
-      const { recording: rec } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
-      nativeRecRef.current = rec;
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
       setRecording(true);
     } catch (e: any) {
       setError(e?.message || 'Mikrofonni yoqib bo‘lmadi');
@@ -100,10 +103,9 @@ export const VoiceReportModal: React.FC<Props> = ({ visible, onClose, onSaved })
           mr.stop();
         });
         form.append('file', blob, 'voice.webm');
-      } else if (nativeRecRef.current) {
-        await nativeRecRef.current.stopAndUnloadAsync();
-        const uri = nativeRecRef.current.getURI();
-        nativeRecRef.current = null;
+      } else {
+        await audioRecorder.stop();
+        const uri = audioRecorder.uri;
         if (!uri) throw new Error('Audio fayl topilmadi');
         form.append('file', {
           uri,
