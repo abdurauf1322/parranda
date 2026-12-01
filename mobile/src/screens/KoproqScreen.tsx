@@ -63,23 +63,23 @@ export const KoproqScreen: React.FC = () => {
 
   const loadData = async () => {
     try {
-      const [aRes, nRes, pRes, rRes, bRes] = await Promise.all([
+      const [aRes, nRes, pRes, rRes, bRes] = await Promise.allSettled([
         api.get('/api/attendance'),
         api.get(`/api/notes?userId=${user?.id || 1}`),
         api.get(`/api/photos?viewerRole=${user?.role || 'slesar'}`),
         api.get('/api/daily-reports'),
         api.get('/api/branches'),
       ]);
-      if (Array.isArray(aRes.data)) {
+      if (aRes.status === 'fulfilled' && Array.isArray(aRes.value.data)) {
         const list = rc.showAttendanceRosterInMore
-          ? aRes.data
-          : aRes.data.filter((a: any) => a.userId === user?.id);
+          ? aRes.value.data
+          : aRes.value.data.filter((a: any) => a.userId === user?.id);
         setAttendance(list.slice(0, 6));
       }
-      if (Array.isArray(nRes.data)) setNotes(nRes.data);
-      if (Array.isArray(pRes.data)) setPhotos(pRes.data.slice(0, 20));
-      if (Array.isArray(rRes.data)) setReports(rRes.data.slice(0, 5));
-      if (Array.isArray(bRes.data)) setBranches(bRes.data);
+      if (nRes.status === 'fulfilled' && Array.isArray(nRes.value.data)) setNotes(nRes.value.data);
+      if (pRes.status === 'fulfilled' && Array.isArray(pRes.value.data)) setPhotos(pRes.value.data.slice(0, 20));
+      if (rRes.status === 'fulfilled' && Array.isArray(rRes.value.data)) setReports(rRes.value.data.slice(0, 5));
+      if (bRes.status === 'fulfilled' && Array.isArray(bRes.value.data)) setBranches(bRes.value.data);
     } catch (e) {
       console.warn('Ma’lumot yuklashda xatolik:', e);
     }
@@ -114,7 +114,7 @@ export const KoproqScreen: React.FC = () => {
         building: '1-Bino',
         imageUrl: `data:image/jpeg;base64,${base64}`,
         notes: 'Mobil ilovadan yuborildi',
-      });
+      }, { timeout: 30000 });
       if (Platform.OS === 'web') window.alert('Foto-hisobot muvaffaqiyatli yuborildi!');
       else Alert.alert('Yuklandi', 'Foto-hisobot muvaffaqiyatli yuborildi!');
       await loadData();

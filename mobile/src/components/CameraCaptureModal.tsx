@@ -31,9 +31,19 @@ export const CameraCaptureModal: React.FC<Props> = ({ visible, onClose, onCaptur
         quality: 0.55,
         base64: true,
       });
-      const raw = photo?.base64 || (photo?.uri?.startsWith('data:image') ? photo.uri : null);
+      let raw: string | null =
+        photo?.base64 || (photo?.uri?.startsWith('data:image') ? photo.uri : null);
+      if (!raw && photo?.uri) {
+        const resp = await fetch(photo.uri);
+        const blob = await resp.blob();
+        raw = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(String(reader.result || ''));
+          reader.readAsDataURL(blob);
+        });
+      }
       if (raw) {
-        const cleanBase64 = raw.replace(/^data:image\/\w+;base64,/, '');
+        const cleanBase64 = raw.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
         await onCapture(cleanBase64);
         onClose();
       }
