@@ -1,7 +1,7 @@
 import { COLORS } from '../theme';
 
 export type TabKey = 'Asosiy' | 'Topshiriqlar' | 'OmborVazn' | 'Chat' | 'Koproq';
-export type DashboardMode = 'executive' | 'hr' | 'analytics' | 'checklist';
+export type DashboardMode = 'executive' | 'operations' | 'hr' | 'analytics' | 'checklist';
 
 export interface RoleConfig {
   role: string;
@@ -25,8 +25,8 @@ export interface RoleConfig {
 export const ROLE_CONFIGS: Record<string, RoleConfig> = {
   direktor: {
     role: 'direktor',
-    title: 'Direktor Boshqaruvi',
-    subtitle: 'Umumiy KPI, nazorat va barcha bo‘limlar auditi',
+    title: 'Direktor — Strategik Nazorat',
+    subtitle: 'Filiallar natijasi, audit va ishlarni 1–5 yulduz baholash',
     accentColor: COLORS.amber,
     dashboardMode: 'executive',
     allowedTabs: ['Asosiy', 'Topshiriqlar', 'OmborVazn', 'Chat', 'Koproq'],
@@ -39,17 +39,17 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
     showAttendanceRosterInMore: true,
     showDailyReportsInMore: true,
     defaultPhotoCategory: 'boshqa',
-    scheduleTitle: 'BOSHQARUV',
+    scheduleTitle: 'STRATEGIK NAZORAT',
   },
   ish_boshqaruvchi: {
     role: 'ish_boshqaruvchi',
-    title: 'Ish Boshqaruvchi Markazi',
-    subtitle: 'Kunlik reja, vazifalar taqsimoti va foto-nazorat',
+    title: 'Ish Boshqaruvchi — Sexlar Nazorati',
+    subtitle: 'Xodimlarga vazifa berish, kunlik hisobot va ombor nazorati',
     accentColor: COLORS.sky,
-    dashboardMode: 'executive',
+    dashboardMode: 'operations',
     allowedTabs: ['Asosiy', 'Topshiriqlar', 'OmborVazn', 'Chat', 'Koproq'],
     canAssignTasks: true,
-    canEvaluateTasks: true,
+    canEvaluateTasks: false,
     canEditSchedule: true,
     showInventoryTab: true,
     showWeightsTab: true,
@@ -57,7 +57,7 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
     showAttendanceRosterInMore: true,
     showDailyReportsInMore: true,
     defaultPhotoCategory: 'kunlik_hisobot',
-    scheduleTitle: 'OPERATSION NAZORAT',
+    scheduleTitle: 'ISH BOSHQARUVCHI GRAFIGI',
   },
   kadrlar: {
     role: 'kadrlar',

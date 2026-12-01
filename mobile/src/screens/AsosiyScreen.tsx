@@ -60,6 +60,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [avgWeightGrams, setAvgWeightGrams] = useState(0);
   const [attendanceToday, setAttendanceToday] = useState<string | null>(null);
   const [pendingTaskCount, setPendingTaskCount] = useState<number>(0);
+  const [pendingEvalCount, setPendingEvalCount] = useState<number>(0);
   const [clockText, setClockText] = useState<string>(new Date().toTimeString().slice(0, 8));
   const [refreshing, setRefreshing] = useState(false);
 
@@ -97,13 +98,13 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         api.get(`/api/tasks?viewerRole=${user.role}`),
       ];
 
-      if (rc.dashboardMode === 'checklist') {
+      if (rc.dashboardMode === 'checklist' || rc.dashboardMode === 'operations') {
         reqs.push(api.get(`/api/slesar/milestones?role=${user.role}`));
       } else {
         reqs.push(Promise.resolve({ data: [] }));
       }
 
-      if (rc.dashboardMode === 'executive' || rc.dashboardMode === 'analytics') {
+      if (rc.dashboardMode === 'executive' || rc.dashboardMode === 'operations' || rc.dashboardMode === 'analytics') {
         reqs.push(api.get('/api/daily-reports'));
         reqs.push(api.get('/api/branches'));
         reqs.push(api.get('/api/inventory'));
@@ -131,15 +132,17 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         const pending = tRes.data.filter(
           (t: any) => t.status !== 'bajarildi' && t.status !== 'tasdiqlandi'
         ).length;
+        const toEval = tRes.data.filter((t: any) => t.status === 'bajarildi').length;
         setPendingTaskCount(pending);
+        setPendingEvalCount(toEval);
       }
 
-      if (rc.dashboardMode === 'checklist' && Array.isArray(mRes.data)) {
+      if ((rc.dashboardMode === 'checklist' || rc.dashboardMode === 'operations') && Array.isArray(mRes.data)) {
         setMilestones(mRes.data);
         scheduleLocalMilestoneNotifications(mRes.data);
       }
 
-      if (rc.dashboardMode === 'executive' || rc.dashboardMode === 'analytics') {
+      if (rc.dashboardMode === 'executive' || rc.dashboardMode === 'operations' || rc.dashboardMode === 'analytics') {
         const rRes = results[3];
         const bRes = results[4];
         const iRes = results[5];
@@ -352,7 +355,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             </Text>
           </TouchableOpacity>
 
-          {(rc.showDailyReportsInMore || rc.dashboardMode === 'analytics' || rc.dashboardMode === 'executive') && (
+          {(rc.dashboardMode === 'operations' || rc.dashboardMode === 'analytics' || user?.role === 'slesar' || user?.role === 'veterinar') && (
             <TouchableOpacity style={styles.pill} onPress={() => setReportOpen(true)}>
               <ClipboardList size={14} color={COLORS.sky} />
               <Text style={styles.pillText}>Kunlik Hisobot</Text>
@@ -378,19 +381,29 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         </View>
       </ScrollView>
 
-      {/* MODE 1: EXECUTIVE (Direktor & Ish Boshqaruvchi) */}
+      {/* MODE 1: EXECUTIVE (Faqat Direktor — Strategik Nazorat & Audit) */}
       {rc.dashboardMode === 'executive' && (
         <View style={{ gap: 12 }}>
           <View style={styles.kpiGrid}>
             <View style={[styles.kpiCard, CARD_SHADOW]}>
+              <Building2 size={18} color={COLORS.purple} />
+              <Text style={styles.kpiValue}>
+                {branches.reduce((s, b) => s + (b.currentBirds || 0), 0).toLocaleString()}
+              </Text>
+              <Text style={styles.kpiLabel}>Jami Qushlar (5 filial)</Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.kpiCard, CARD_SHADOW]}
+              onPress={() => navigation.navigate('Topshiriqlar')}
+            >
+              <CheckSquare size={18} color={COLORS.amber} />
+              <Text style={styles.kpiValue}>{pendingEvalCount}</Text>
+              <Text style={styles.kpiLabel}>Baholash Kutilmoqda</Text>
+            </TouchableOpacity>
+            <View style={[styles.kpiCard, CARD_SHADOW]}>
               <Users size={18} color={COLORS.primary} />
               <Text style={styles.kpiValue}>{attendanceList.length} / 12</Text>
               <Text style={styles.kpiLabel}>Bugungi Davomat</Text>
-            </View>
-            <View style={[styles.kpiCard, CARD_SHADOW]}>
-              <CheckSquare size={18} color={COLORS.amber} />
-              <Text style={styles.kpiValue}>{pendingTaskCount}</Text>
-              <Text style={styles.kpiLabel}>Faol Topshiriqlar</Text>
             </View>
             <View style={[styles.kpiCard, CARD_SHADOW]}>
               <AlertTriangle size={18} color={lowStockCount > 0 ? COLORS.danger : COLORS.primary} />
@@ -399,29 +412,49 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               </Text>
               <Text style={styles.kpiLabel}>Kam Qolgan Zahira</Text>
             </View>
-            <View style={[styles.kpiCard, CARD_SHADOW]}>
-              <BarChart3 size={18} color={COLORS.sky} />
-              <Text style={styles.kpiValue}>{totalEggs.toLocaleString()}</Text>
-              <Text style={styles.kpiLabel}>Hisobotdagi Tuxum</Text>
-            </View>
           </View>
 
           <View style={[styles.sectionCard, CARD_SHADOW]}>
             <View style={styles.secHeader}>
               <Building2 size={16} color={COLORS.purple} />
-              <Text style={styles.sectionTitle}>FILIALLAR HOLATI ({branches.length})</Text>
+              <Text style={styles.sectionTitle}>FILIALLAR AUDITI ({branches.length})</Text>
             </View>
             {branches.map((b) => (
               <View key={b.branchId} style={styles.listRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.listTitle}>{b.name}</Text>
-                  <Text style={styles.listSub}>Rahbar: {b.managerName}</Text>
+                  <Text style={styles.listSub}>
+                    Mas’ul: {b.managerName} • Reja: {b.dailyEggTarget.toLocaleString()} tuxum
+                  </Text>
                 </View>
                 <View style={styles.greenPill}>
                   <Text style={styles.greenPillText}>{b.currentBirds.toLocaleString()} qush</Text>
                 </View>
               </View>
             ))}
+          </View>
+        </View>
+      )}
+
+      {/* MODE 1B: OPERATIONS (Faqat Ish Boshqaruvchi — Sexlar Nazorati & Taqsimot) */}
+      {rc.dashboardMode === 'operations' && (
+        <View style={{ gap: 12, marginBottom: 18 }}>
+          <View style={styles.kpiGrid}>
+            <TouchableOpacity
+              style={[styles.kpiCard, CARD_SHADOW]}
+              onPress={() => navigation.navigate('Topshiriqlar')}
+            >
+              <CheckSquare size={18} color={COLORS.sky} />
+              <Text style={styles.kpiValue}>{pendingTaskCount}</Text>
+              <Text style={styles.kpiLabel}>Faol Ishchi Vazifalari</Text>
+            </TouchableOpacity>
+            <View style={[styles.kpiCard, CARD_SHADOW]}>
+              <AlertTriangle size={18} color={lowStockCount > 0 ? COLORS.danger : COLORS.primary} />
+              <Text style={[styles.kpiValue, lowStockCount > 0 && { color: COLORS.danger }]}>
+                {lowStockCount}
+              </Text>
+              <Text style={styles.kpiLabel}>Kam Qolgan Ombor</Text>
+            </View>
           </View>
         </View>
       )}
@@ -524,8 +557,8 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         </View>
       )}
 
-      {/* MODE 4: ROLE CHECKLIST (8 Operational Roles) */}
-      {rc.dashboardMode === 'checklist' && (
+      {/* MODE 4: ROLE CHECKLIST (8 Operational Roles + Ish Boshqaruvchi) */}
+      {(rc.dashboardMode === 'checklist' || rc.dashboardMode === 'operations') && (
         <>
           <View style={styles.progressBox}>
             <View style={styles.progressHeader}>

@@ -10,6 +10,12 @@ from models import (
 )
 
 ROLE_DEFAULT_MILESTONES = {
+    'ish_boshqaruvchi': [
+        ("08:00", "07:57", "Ertalabki razvod va kunlik vazifalarni taqsimlash", "Barcha sexlar bo'yicha reja"),
+        ("11:30", "11:27", "1-5 binolar va yem taqsimoti nazorati", "Slesar, elektrik va tozalik ko'rigi"),
+        ("15:00", "14:57", "Ombor zaxiralari va haydovchilar reysini tekshirish", "Yem va tuxum logistikasi"),
+        ("17:30", "17:27", "Kunlik ishlab chiqarish hisobotini yopish", "Tuxum, yem va harorat yakuni"),
+    ],
     'slesar': [
         ("07:00", "06:57", "Qushlarni boqish (Yem tarqatgichni oldinga surish)", "1-bino va 2-bino"),
         ("07:45", "07:42", "Yem tarqatgichni orqaga qaytarish", "Barcha liniyalar tekshiruvi"),
