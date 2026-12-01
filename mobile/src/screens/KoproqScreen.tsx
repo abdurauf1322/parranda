@@ -63,7 +63,7 @@ export const KoproqScreen: React.FC = () => {
       const [aRes, nRes, pRes, rRes, bRes] = await Promise.all([
         api.get('/api/attendance'),
         api.get(`/api/notes?userId=${user?.id || 1}`),
-        api.get('/api/photos'),
+        api.get(`/api/photos?viewerRole=${user?.role || 'slesar'}`),
         api.get('/api/daily-reports'),
         api.get('/api/branches'),
       ]);

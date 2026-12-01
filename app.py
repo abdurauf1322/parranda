@@ -649,7 +649,10 @@ def submit_daily_report():
 @app.route('/api/photos', methods=['GET'])
 def get_photo_reports():
     category = request.args.get('category')
+    viewer_role = request.args.get('viewerRole') or session.get('role')
     query = PhotoReportModel.query
+    if viewer_role and viewer_role not in ('direktor', 'ish_boshqaruvchi'):
+        query = query.filter_by(uploader_role=viewer_role)
     if category:
         query = query.filter_by(category=category)
     photos = query.order_by(PhotoReportModel.id.desc()).all()

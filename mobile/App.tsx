@@ -1,8 +1,9 @@
-import React from 'react';
-import { StatusBar, ActivityIndicator, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StatusBar, ActivityIndicator, View, Platform } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import * as Notifications from 'expo-notifications';
 import { Home, CheckSquare, Boxes, MessageSquare, Menu } from 'lucide-react-native';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -96,6 +97,24 @@ function MainTabs() {
 
 function RootNavigator() {
   const { user, loading } = useAuth();
+  const navRef = useRef<NavigationContainerRef<any>>(null);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const url = response.notification.request.content.data?.url as string | undefined;
+      if (!user || !navRef.current) return;
+      const rc = getRoleConfig(user.role);
+      if (url === '/tasks' && rc.allowedTabs.includes('Topshiriqlar')) {
+        navRef.current.navigate('Topshiriqlar');
+      } else if (url === '/chat' && rc.allowedTabs.includes('Chat')) {
+        navRef.current.navigate('Chat');
+      } else {
+        navRef.current.navigate('Asosiy');
+      }
+    });
+    return () => sub.remove();
+  }, [user?.role]);
 
   if (loading) {
     return (
@@ -106,7 +125,7 @@ function RootNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navRef}>
       {user ? <MainTabs /> : <LoginScreen />}
     </NavigationContainer>
   );
