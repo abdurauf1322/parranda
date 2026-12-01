@@ -14,7 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "uz.uychiparranda.mobile"
+      "bundleIdentifier": "uz.uychiparranda.mobile",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Ovozli hisobot va topshiriqlarni yozish uchun mikrofonga ruxsat bering."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -50,6 +53,12 @@
         {
           "photosPermission": "Foto-hisobotlarni yuklash uchun galereyaga ruxsat bering.",
           "cameraPermission": "Foto-hisobotlarni suratga olish uchun kameraga ruxsat bering."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Ovozli hisobot yuborish uchun mikrofonga ruxsat bering."
         }
       ]
     ],

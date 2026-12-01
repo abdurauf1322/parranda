@@ -70,3 +70,6 @@ class Config:
 
     # 5. Frontend & CORS
     FRONTEND_URL = os.getenv('FRONTEND_URL')
+
+    # 6. Groq AI (Whisper STT + Llama 3.3 70B)
+    GROQ_API_KEY = os.getenv('GROQ_API_KEY')

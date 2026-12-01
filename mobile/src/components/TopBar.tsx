@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, Platform } from 'react-native';
-import { LogOut, Egg } from 'lucide-react-native';
+import { LogOut, Egg, Sparkles } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../types';
+import { AiAnalystModal } from './AiAnalystModal';
 import { COLORS, CONTAINER_MAX } from '../theme';
 
 export const TopBar: React.FC = () => {
   const { user, logout } = useAuth();
+  const [aiOpen, setAiOpen] = useState(false);
 
   const handleLogout = () => {
     if (Platform.OS === 'web') {
@@ -39,6 +41,10 @@ export const TopBar: React.FC = () => {
 
         {user && (
           <View style={styles.right}>
+            <TouchableOpacity onPress={() => setAiOpen(true)} style={styles.aiBtn}>
+              <Sparkles size={14} color={COLORS.amber} />
+              <Text style={styles.aiBtnText}>AI</Text>
+            </TouchableOpacity>
             <View style={styles.badge}>
               <Text style={styles.userName} numberOfLines={1}>
                 {user.fullName.split(' ')[0]}
@@ -53,6 +59,7 @@ export const TopBar: React.FC = () => {
           </View>
         )}
       </View>
+      <AiAnalystModal visible={aiOpen} onClose={() => setAiOpen(false)} />
     </View>
   );
 };
@@ -138,5 +145,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 10,
+  },
+  aiBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.amberSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.4)',
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  aiBtnText: {
+    color: COLORS.amber,
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

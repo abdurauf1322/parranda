@@ -994,6 +994,84 @@ def api_fcm_unregister():
     return jsonify({'success': True, 'message': 'Token topilmadi'})
 
 
+# -------------------------------------------------------------
+# 14. AI VOICE REPORTING & ANALYST (GROQ WHISPER + LLAMA 3.3)
+# -------------------------------------------------------------
+
+@app.route('/api/ai/voice-report', methods=['POST'])
+def api_ai_voice_report():
+    audio_file = request.files.get('file') or request.files.get('audio')
+    if not audio_file:
+        return jsonify({'error': 'Audio fayl yuborilmadi'}), 400
+
+    role = request.form.get('role') or session.get('role') or 'slesar'
+    user_id = int(request.form.get('userId') or session.get('user_id') or 1)
+    user_name = request.form.get('userName') or session.get('full_name') or 'Xodim'
+    auto_confirm = request.form.get('autoConfirm', 'false').lower() == 'true'
+
+    try:
+        from ai_service import transcribe_audio_bytes, extract_voice_action, execute_voice_action
+        audio_bytes = audio_file.read()
+        transcript = transcribe_audio_bytes(audio_file.filename or 'voice.m4a', audio_bytes)
+        if not transcript:
+            return jsonify({'error': 'Ovoz aniqlanmadi, qayta urinib ko\'ring'}), 400
+
+        extracted = extract_voice_action(transcript, role)
+        saved_result = None
+        if auto_confirm:
+            saved_result = execute_voice_action(app, user_id, role, user_name, extracted)
+
+        return jsonify({
+            'success': True,
+            'transcript': transcript,
+            'extracted': extracted,
+            'saved': saved_result,
+        })
+    except ValueError as ve:
+        return jsonify({'error': str(ve)}), 503
+    except Exception as e:
+        app.logger.error(f"AI voice-report error: {e}")
+        return jsonify({'error': f'Ovozni tahlil qilishda xatolik: {e}'}), 500
+
+
+@app.route('/api/ai/voice-confirm', methods=['POST'])
+def api_ai_voice_confirm():
+    data = request.get_json() or {}
+    role = data.get('role') or session.get('role') or 'slesar'
+    user_id = int(data.get('userId') or session.get('user_id') or 1)
+    user_name = data.get('userName') or session.get('full_name') or 'Xodim'
+    extracted = data.get('extracted') or data
+
+    try:
+        from ai_service import execute_voice_action
+        result = execute_voice_action(app, user_id, role, user_name, extracted)
+        return jsonify({'success': True, 'result': result})
+    except Exception as e:
+        app.logger.error(f"AI voice-confirm error: {e}")
+        return jsonify({'error': f'Saqlashda xatolik: {e}'}), 500
+
+
+@app.route('/api/ai/ask', methods=['POST'])
+def api_ai_ask():
+    data = request.get_json() or {}
+    question = (data.get('question') or '').strip()
+    if not question:
+        return jsonify({'error': 'Savol matni majburiy'}), 400
+
+    role = data.get('role') or session.get('role') or 'slesar'
+    user_name = data.get('userName') or session.get('full_name') or 'Xodim'
+
+    try:
+        from ai_service import ask_farm_ai_analyst
+        answer = ask_farm_ai_analyst(question, role, user_name)
+        return jsonify({'success': True, 'answer': answer})
+    except ValueError as ve:
+        return jsonify({'error': str(ve)}), 503
+    except Exception as e:
+        app.logger.error(f"AI ask error: {e}")
+        return jsonify({'error': f'AI tahlilda xatolik: {e}'}), 500
+
+
 @app.route('/api/health')
 def api_health():
     return jsonify({

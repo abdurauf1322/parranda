@@ -29,8 +29,10 @@ import {
   BarChart3,
   Building2,
   AlertTriangle,
+  Mic,
 } from 'lucide-react-native';
 import { api } from '../services/api';
+import { VoiceReportModal } from '../components/VoiceReportModal';
 import {
   scheduleLocalMilestoneNotifications,
   sendLocalTestNotification,
@@ -75,6 +77,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [newDesc, setNewDesc] = useState('');
 
   const [reportOpen, setReportOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [repBuilding, setRepBuilding] = useState('1-Bino');
   const [repEggs, setRepEggs] = useState('');
   const [repFeed, setRepFeed] = useState('');
@@ -361,6 +364,14 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               <Text style={styles.pillText}>Kunlik Hisobot</Text>
             </TouchableOpacity>
           )}
+
+          <TouchableOpacity
+            style={[styles.pill, { borderColor: 'rgba(34,197,94,0.45)', backgroundColor: COLORS.primarySoft }]}
+            onPress={() => setVoiceOpen(true)}
+          >
+            <Mic size={14} color={COLORS.primary} />
+            <Text style={[styles.pillText, { color: COLORS.primary }]}>Ovozli Hisobot</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity style={styles.pill} onPress={() => navigation.navigate('Koproq')}>
             <Camera size={14} color={COLORS.purple} />
@@ -850,6 +861,11 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+      <VoiceReportModal
+        visible={voiceOpen}
+        onClose={() => setVoiceOpen(false)}
+        onSaved={loadData}
+      />
     </ScrollView>
   );
 };
