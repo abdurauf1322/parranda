@@ -34,6 +34,7 @@ import {
 } from '../services/notifications';
 import { useAuth } from '../context/AuthContext';
 import { getRoleConfig } from '../config/roleConfig';
+import { CameraCaptureModal } from '../components/CameraCaptureModal';
 import {
   AttendanceRecord,
   PersonalNote,
@@ -55,6 +56,7 @@ export const KoproqScreen: React.FC = () => {
   const [noteText, setNoteText] = useState('');
 
   const [pwModal, setPwModal] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [oldPw, setOldPw] = useState('');
   const [newPw, setNewPw] = useState('');
 
@@ -112,26 +114,17 @@ export const KoproqScreen: React.FC = () => {
         imageUrl: `data:image/jpeg;base64,${base64}`,
         notes: 'Mobil ilovadan yuborildi',
       });
-      Alert.alert('Yuklandi', 'Foto-hisobot muvaffaqiyatli yuborildi!');
+      if (Platform.OS === 'web') window.alert('Foto-hisobot muvaffaqiyatli yuborildi!');
+      else Alert.alert('Yuklandi', 'Foto-hisobot muvaffaqiyatli yuborildi!');
       await loadData();
     } catch {
-      Alert.alert('Xatolik', 'Rasmni yuklab bo‘lmadi');
+      if (Platform.OS === 'web') window.alert('Rasmni yuklab bo‘lmadi');
+      else Alert.alert('Xatolik', 'Rasmni yuklab bo‘lmadi');
     }
   };
 
-  const handleCameraUpload = async () => {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Ruxsat kerak', 'Kamera ruxsatini yoqing');
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      quality: 0.5,
-      base64: true,
-    });
-    if (!result.canceled && result.assets[0]) {
-      await uploadPhotoAsset(result.assets[0].base64);
-    }
+  const handleCameraUpload = () => {
+    setCameraOpen(true);
   };
 
   const handleGalleryUpload = async () => {
@@ -446,6 +439,11 @@ export const KoproqScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+      <CameraCaptureModal
+        visible={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={uploadPhotoAsset}
+      />
     </ScrollView>
   );
 };
