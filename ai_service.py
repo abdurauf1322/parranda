@@ -322,20 +322,48 @@ def _build_grounded_context_dict(role: str) -> dict:
     }
 
 
+def _fuzzy_has(q_words: list, keywords: list) -> bool:
+    """Matches exact substrings or close typos (e.g. 'tovuk'~'tovuq', 'davmat'~'davomat')."""
+    import difflib
+    q_joined = " ".join(q_words)
+    for kw in keywords:
+        if kw in q_joined:
+            return True
+        for w in q_words:
+            if len(w) >= 4 and difflib.SequenceMatcher(None, w, kw).ratio() >= 0.75:
+                return True
+    return False
+
+
 def _local_db_answer(question: str, role: str, ctx: dict) -> str:
-    """Deterministic Uzbek summary from live DB when Gemini is temporarily overloaded (503)."""
-    q = question.lower()
+    """Typo-tolerant Uzbek Q&A grounded in live DB when Gemini is temporarily overloaded (503)."""
+    import re
+    q = question.lower().strip()
+    q_words = re.findall(r"[a-zA-Z0-9'‘’ʻ]+", q)
+
+    if _fuzzy_has(q_words, ["salom", "assalom", "qalay", "yordam", "nima qila"]):
+        return (
+            "Assalomu alaykum! Men Uychi Parranda AI yordamchisiman.\n"
+            "Mendan davomat, topshiriqlar, ombor/yem, tuxum hisobotlari, qushlar vazni va filiallar haqida istalgan savolni (hatto imlo xatosi bilan ham) so'rashingiz mumkin."
+        )
+
     if role not in ANALYST_ROLES:
         tasks = ctx.get("sizning_topshiriqlaringiz", [])
         sched = ctx.get("kunlik_grafik", [])
         done = sum(1 for m in sched if m["holat"] == "bajarildi")
-        return (
-            f"📅 Bugungi holat ({ctx['sana']}):\n"
-            f"• Sizning grafik: {done}/{len(sched)} bosqich bajarildi.\n"
-            f"• Topshiriqlar: {len(tasks)} ta."
-        )
+        if _fuzzy_has(q_words, ["grafik", "bosqich", "ish", "jadval", "holat"]):
+            return (
+                f"📅 Sizning bugungi grafigingiz ({ctx['sana']}):\n"
+                f"• Bajarilgan: {done}/{len(sched)} bosqich.\n"
+                f"• Topshiriqlar: {len(tasks)} ta."
+            )
+        if _fuzzy_has(q_words, ["topshiriq", "vazifa"]):
+            if not tasks:
+                return "✅ Sizga biriktirilgan faol topshiriqlar yo‘q."
+            return "📋 Sizning topshiriqlaringiz:\n" + "\n".join(f"• {t['sarlavha']} ({t['holat']})" for t in tasks[:5])
+        return "Kechirasiz, bu savolga aniq javob bera olmayman (buni bilmayman). Siz faqat o'zingizning kunlik grafigingiz va topshiriqlaringiz haqida so'rashingiz mumkin."
 
-    if "davomat" in q or "kelmadi" in q or "kelgan" in q:
+    if _fuzzy_has(q_words, ["davomat", "kelmadi", "kelgan", "xodim", "ishchi", "kimlar"]):
         present = ctx.get("davomat_kelganlar", [])
         absent = ctx.get("davomat_kelmaganlar", [])
         return (
@@ -344,14 +372,14 @@ def _local_db_answer(question: str, role: str, ctx: dict) -> str:
             f"• Hali belgilanmaganlar ({len(absent)} ta): {', '.join(absent[:8]) or 'hamma kelgan'}"
         )
 
-    if "topshiriq" in q or "kechik" in q or "vazifa" in q:
+    if _fuzzy_has(q_words, ["topshiriq", "kechik", "vazifa", "ishlar"]):
         tasks = ctx.get("faol_topshiriqlar", [])
         if not tasks:
             return "✅ Hozircha kechikayotgan yoki faol topshiriqlar yo‘q."
         lines = [f"• {t['sarlavha']} ({t['rol']}, muddat: {t.get('muddat') or '-'})" for t in tasks[:6]]
         return f"📋 Faol topshiriqlar ({len(tasks)} ta):\n" + "\n".join(lines)
 
-    if "ombor" in q or "yem" in q or "zahira" in q or "qoldi" in q:
+    if _fuzzy_has(q_words, ["ombor", "yem", "zahira", "zaxira", "dori", "kombikorm", "bugdoy", "qoldi"]):
         low = ctx.get("kam_qolgan_zahira", [])
         inv = ctx.get("ombor_zaxiralari", [])
         return (
@@ -360,18 +388,44 @@ def _local_db_answer(question: str, role: str, ctx: dict) -> str:
             f"• Asosiy zaxiralar:\n  - " + "\n  - ".join(inv[:6])
         )
 
-    present = ctx.get("davomat_kelganlar", [])
-    absent = ctx.get("davomat_kelmaganlar", [])
-    tasks = ctx.get("faol_topshiriqlar", [])
-    low = ctx.get("kam_qolgan_zahira", [])
-    branches = ctx.get("filiallar", [])
-    total_birds = sum(b.get("qushlar", 0) for b in branches)
+    if _fuzzy_has(q_words, ["filial", "qush", "tovuq", "parranda", "chortoq", "pop", "yangiqorgon", "kosonsoy", "norin"]):
+        branches = ctx.get("filiallar", [])
+        total_birds = sum(b.get("qushlar", 0) for b in branches)
+        lines = [f"• {b['nomi']}: {b['qushlar']:,} ta qush (kunlik reja: {b['kunlik_tuxum_reja']:,} tuxum)" for b in branches]
+        return f"🏭 Filiallar ({len(branches)} ta, jami {total_birds:,} qush):\n" + "\n".join(lines)
+
+    if _fuzzy_has(q_words, ["tuxum", "hisobot", "harorat", "nobud", "kunlik"]):
+        reps = ctx.get("songgi_kunlik_hisobotlar", [])
+        if not reps:
+            return "📝 Hozircha kunlik ishlab chiqarish hisobotlari kiritilmagan."
+        lines = [f"• {r['sana']} ({r['bino']}): 🥚 {r['tuxum']} tuxum, 🌾 {r['yem_kg']} kg yem, 🌡 {r['harorat']}°C, nobud: {r['nobud']}" for r in reps[:5]]
+        return "📝 So‘nggi kunlik hisobotlar:\n" + "\n".join(lines)
+
+    if _fuzzy_has(q_words, ["vazn", "gram", "ogirlik"]):
+        ws = ctx.get("songgi_vaznlar", [])
+        if not ws:
+            return "⚖️ Hozircha qushlar vazni bo‘yicha o‘lchovlar kiritilmagan."
+        lines = [f"• {w['bino']}: {w['ortacha_g']} g (me’yor: {w['meyor_g']} g)" for w in ws[:5]]
+        return "⚖️ So‘nggi vazn o‘lchovlari:\n" + "\n".join(lines)
+
+    if _fuzzy_has(q_words, ["umumiy", "holat", "statistika", "bugun", "nima"]):
+        present = ctx.get("davomat_kelganlar", [])
+        absent = ctx.get("davomat_kelmaganlar", [])
+        tasks = ctx.get("faol_topshiriqlar", [])
+        low = ctx.get("kam_qolgan_zahira", [])
+        branches = ctx.get("filiallar", [])
+        total_birds = sum(b.get("qushlar", 0) for b in branches)
+        return (
+            f"📊 Bugungi umumiy holat ({ctx['sana']}):\n"
+            f"• Jami qushlar ({len(branches)} filial): {total_birds:,} ta\n"
+            f"• Davomat: {len(present)} kelgan, {len(absent)} belgilanmagan\n"
+            f"• Faol topshiriqlar: {len(tasks)} ta\n"
+            f"• Kam qolgan zahiralar: {len(low)} ta"
+        )
+
     return (
-        f"📊 Bugungi umumiy holat ({ctx['sana']}):\n"
-        f"• Jami qushlar ({len(branches)} filial): {total_birds:,} ta\n"
-        f"• Davomat: {len(present)} kelgan, {len(absent)} belgilanmagan\n"
-        f"• Faol topshiriqlar: {len(tasks)} ta\n"
-        f"• Kam qolgan zahiralar: {len(low)} ta"
+        "Kechirasiz, bu savol bo‘yicha aniq ma’lumotim yo‘q (buni bilmayman).\n"
+        "Men fabrika davomat, ombor/yem, tuxum hisobotlari, qushlar vazni, filiallar va topshiriqlar haqida javob bera olaman."
     )
 
 
@@ -380,9 +434,11 @@ def ask_farm_ai_analyst(question: str, role: str, user_name: str) -> str:
     ctx = _build_grounded_context_dict(role)
     context_json = json.dumps(ctx, ensure_ascii=False)
     system_prompt = (
-        "Siz 'Uychi Parranda' fabrikasining AI Tahlilchisisiz. "
-        "Faqat berilgan real ma'lumotlarga tayanib, aniq, qisqa va tushunarli o'zbek tilida javob bering. "
-        "Ma'lumot yo'q bo'lsa, taxmin qilmang — bazada yo'qligini ayting.\n"
+        "Siz 'Uychi Parranda' fabrikasining aqlli AI yordamchisi va tahlilchisisiz.\n"
+        "Qoidalar:\n"
+        "1. Foydalanuvchi yozishda imlo xato qilsa ham (masalan 'tovuk', 'chortok', 'davmat'), ma'nosini tushunib to'g'ri javob bering.\n"
+        "2. Oddiy savollarga (salomlashish, parrandachilik maslahati, ilovadan foydalanish) va bazadagi real ma'lumotlarga aniq o'zbek tilida javob bering.\n"
+        "3. Agar savol javobini haqiqatan bilmasangiz yoki bazada bu ma'lumot bo'lmasa, taxmin qilmang — ochiqcha 'Kechirasiz, buni bilmayman (bazada bunday ma'lumot yo'q)' deb ayting.\n"
         f"Foydalanuvchi: {user_name} (Rol: {role})\n"
         f"Real baza ma'lumotlari (JSON): {context_json}"
     )
