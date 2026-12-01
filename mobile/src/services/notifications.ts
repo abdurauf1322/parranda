@@ -107,21 +107,20 @@ export async function scheduleLocalMilestoneNotifications(milestones: SlesarMile
   if (Platform.OS === 'web') return;
   try {
     await setupAndroidNotificationChannel();
-    const { status } = await Notifications.getPermissionsAsync();
+    let { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') {
+      const req = await Notifications.requestPermissionsAsync();
+      status = req.status;
+    }
     if (status !== 'granted') return;
 
     await Notifications.cancelAllScheduledNotificationsAsync();
-    const now = new Date();
 
     for (const m of milestones) {
       if (m.status === 'bajarildi') continue;
       const targetTime = m.alertTime || m.time;
       const parts = targetTime.split(':').map(Number);
       if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) continue;
-
-      const triggerDate = new Date();
-      triggerDate.setHours(parts[0], parts[1], 0, 0);
-      if (triggerDate <= now) continue;
 
       await Notifications.scheduleNotificationAsync({
         content: {
@@ -131,8 +130,9 @@ export async function scheduleLocalMilestoneNotifications(milestones: SlesarMile
           data: { milestoneId: m.id, url: '/' },
         },
         trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: triggerDate,
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: parts[0],
+          minute: parts[1],
           channelId: 'uychi_parranda_urgent_channel',
         },
       });

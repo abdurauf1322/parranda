@@ -15,6 +15,7 @@ import { OmborVaznScreen } from './src/screens/OmborVaznScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { KoproqScreen } from './src/screens/KoproqScreen';
 import { getRoleConfig } from './src/config/roleConfig';
+import { api } from './src/services/api';
 import { COLORS } from './src/theme';
 
 const Tab = createBottomTabNavigator();
@@ -115,6 +116,74 @@ function RootNavigator() {
     });
     return () => sub.remove();
   }, [user?.role]);
+
+  // Live poller for new tasks & chat announcements (works even without Firebase FCM)
+  const seenTaskIdRef = useRef<number>(0);
+  const seenChatIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !user) return;
+    let active = true;
+
+    const pollUpdates = async (initial: boolean) => {
+      try {
+        const [tRes, cRes] = await Promise.all([
+          api.get(`/api/tasks?viewerRole=${user.role}`),
+          api.get('/api/chat'),
+        ]);
+        if (!active) return;
+
+        if (Array.isArray(tRes.data) && tRes.data.length > 0) {
+          const maxId = Math.max(...tRes.data.map((t: any) => Number(t.id) || 0));
+          if (initial) {
+            seenTaskIdRef.current = maxId;
+          } else if (maxId > seenTaskIdRef.current) {
+            const newest = tRes.data.find((t: any) => Number(t.id) === maxId);
+            seenTaskIdRef.current = maxId;
+            if (newest && newest.status !== 'bajarildi' && newest.status !== 'tasdiqlandi') {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: `📋 Yangi topshiriq: ${newest.title}`,
+                  body: newest.description || 'Sizga yangi vazifa biriktirildi',
+                  sound: 'default',
+                  data: { url: '/tasks' },
+                },
+                trigger: null,
+              });
+            }
+          }
+        }
+
+        if (Array.isArray(cRes.data) && cRes.data.length > 0) {
+          const maxChatId = Math.max(...cRes.data.map((m: any) => Number(m.id) || 0));
+          if (initial) {
+            seenChatIdRef.current = maxChatId;
+          } else if (maxChatId > seenChatIdRef.current) {
+            const newestMsg = cRes.data.find((m: any) => Number(m.id) === maxChatId);
+            seenChatIdRef.current = maxChatId;
+            if (newestMsg && newestMsg.isAnnouncement && newestMsg.senderName !== user.fullName) {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: `📢 Muhim E’lon (${newestMsg.senderName})`,
+                  body: newestMsg.message,
+                  sound: 'default',
+                  data: { url: '/chat' },
+                },
+                trigger: null,
+              });
+            }
+          }
+        }
+      } catch {}
+    };
+
+    pollUpdates(true);
+    const timer = setInterval(() => pollUpdates(false), 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [user?.id, user?.role]);
 
   if (loading) {
     return (
