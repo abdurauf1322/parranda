@@ -1,9 +1,10 @@
 """
 UYCHI PARRANDA - Google Gemini AI Service (Audio + Text Analyst)
-Uses google-genai (gemini-2.5-flash) for native Uzbek/Russian voice-to-action
-extraction and grounded farm analytics Q&A, with optional OpenRouter text fallback.
+Uses Gemini REST / google-genai with fast model fallback and a deterministic
+PostgreSQL summary fallback when Gemini experiences temporary 503 spikes.
 """
 
+import base64
 import json
 import os
 from datetime import datetime
@@ -18,6 +19,7 @@ from push_service import broadcast_push_notification
 
 
 ANALYST_ROLES = {'direktor', 'ish_boshqaruvchi', 'statistikachi', 'veterinar', 'kadrlar'}
+GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-flash-latest']
 
 AUDIO_MIME_MAP = {
     '.m4a': 'audio/mp4',
@@ -29,41 +31,62 @@ AUDIO_MIME_MAP = {
 }
 
 
-def _get_gemini_client():
-    api_key = Config.GEMINI_API_KEY or os.getenv('GEMINI_API_KEY')
-    if not api_key:
-        return None
-    from google import genai
-    return genai.Client(api_key=api_key)
-
-
 def _guess_audio_mime(filename: str) -> str:
     ext = os.path.splitext((filename or '').lower())[1]
     return AUDIO_MIME_MAP.get(ext, 'audio/mp4')
 
 
-def analyze_voice_audio(filename: str, audio_bytes: bytes, role: str) -> dict:
-    """
-    Sends audio directly to gemini-2.5-flash to transcribe Uzbek/Russian farm speech
-    and extract a structured role-appropriate action in one step.
-    """
-    client = _get_gemini_client()
-    if not client:
+def _call_gemini_rest(parts: list, temperature: float = 0.2, json_mode: bool = False) -> str:
+    api_key = Config.GEMINI_API_KEY or os.getenv('GEMINI_API_KEY')
+    if not api_key:
         raise ValueError(
             "GEMINI_API_KEY sozlanmagan. Railway Variables bo'limiga GEMINI_API_KEY qo'shing."
         )
 
-    from google.genai import types
+    gen_config: dict = {"temperature": temperature}
+    if json_mode:
+        gen_config["responseMimeType"] = "application/json"
 
+    last_err = None
+    for model in GEMINI_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        try:
+            resp = httpx.post(
+                url,
+                json={"contents": [{"parts": parts}], "generationConfig": gen_config},
+                timeout=8.0,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                cands = data.get("candidates") or []
+                if cands:
+                    text_parts = cands[0].get("content", {}).get("parts", [])
+                    text = "".join(p.get("text", "") for p in text_parts).strip()
+                    if text:
+                        return text
+            last_err = f"{model}: HTTP {resp.status_code}"
+        except Exception as exc:
+            last_err = f"{model}: {type(exc).__name__}"
+
+    raise RuntimeError(last_err or "Gemini API javob bermadi")
+
+
+def analyze_voice_audio(filename: str, audio_bytes: bytes, role: str) -> dict:
+    """
+    Sends audio to Gemini Flash to transcribe Uzbek/Russian farm speech
+    and extract a structured role-appropriate action in one step.
+    """
     mime_type = _guess_audio_mime(filename)
+    b64_audio = base64.b64encode(audio_bytes).decode('ascii')
+
     prompt = (
         "Siz 'Uychi Parranda' parrandachilik fabrikasining AI yordamchisisiz. "
         "Audio yozuvni (o'zbek/rus tilida) aniq matnga o'giring va xodim roliga mos strukturali JSON qaytaring.\n"
         f"Xodimning roli: {role}\n\n"
         "Mumkin bo'lgan action_type qiymatlari:\n"
-        "- 'complete_milestone': xodim navbatdagi bosqich/ishni bajarganini aytsa (slesar, veterinar, elektrik, haydovchi_tuxum, haydovchi_yem, qorovul, oshpaz, tozalik).\n"
+        "- 'complete_milestone': xodim navbatdagi bosqich/ishni bajarganini aytsa.\n"
         "- 'daily_report': tuxum soni, yem sarfi (kg), nobudlik yoki bino harorati haqida hisobot.\n"
-        "- 'create_task': direktor yoki ish_boshqaruvchi boshqa rolga topshiriq bersa (assignedToRole: slesar|veterinar|elektrik|haydovchi_tuxum|haydovchi_yem|qorovul|oshpaz|tozalik).\n"
+        "- 'create_task': direktor yoki ish_boshqaruvchi boshqa rolga topshiriq bersa.\n"
         "- 'weight_record': qushlar vazni (gramm) haqida.\n"
         "- 'inventory_update': ombor mahsuloti/yem/dori qo'shish yoki sarfi.\n"
         "- 'personal_note': boshqa umumiy eslatma, darvoza/patrul yoki oshxona yozuvi.\n\n"
@@ -90,19 +113,14 @@ def analyze_voice_audio(filename: str, audio_bytes: bytes, role: str) -> dict:
         "}"
     )
 
-    response = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=[
-            types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
-            prompt,
+    raw = _call_gemini_rest(
+        parts=[
+            {"inlineData": {"mimeType": mime_type, "data": b64_audio}},
+            {"text": prompt},
         ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.1,
-        ),
+        temperature=0.1,
+        json_mode=True,
     )
-
-    raw = (response.text or "{}").strip()
     parsed = json.loads(raw)
     transcript = (parsed.get("transcript") or "").strip()
     action_type = parsed.get("action_type") or parsed.get("actionType") or "personal_note"
@@ -237,7 +255,7 @@ def execute_voice_action(app, user_id: int, role: str, user_name: str, action_da
     return {"savedType": "note", "message": "Ovozli eslatma saqlandi"}
 
 
-def _build_grounded_context(role: str) -> str:
+def _build_grounded_context_dict(role: str) -> dict:
     today = datetime.now().strftime("%Y-%m-%d")
 
     if role in ANALYST_ROLES:
@@ -259,60 +277,108 @@ def _build_grounded_context(role: str) -> str:
         weights = ChickenWeightRecordModel.query.order_by(ChickenWeightRecordModel.id.desc()).limit(5).all()
         branches = Branch.query.all()
 
-        return json.dumps(
-            {
-                "sana": today,
-                "davomat_kelganlar": present,
-                "davomat_kelmaganlar": absent,
-                "faol_topshiriqlar": [
-                    {"sarlavha": t.title, "rol": t.assigned_to_role, "muddat": t.due_time, "holat": t.status}
-                    for t in open_tasks[:15]
-                ],
-                "kam_qolgan_zahira": low_inv,
-                "ombor_zaxiralari": all_inv,
-                "songgi_kunlik_hisobotlar": [
-                    {
-                        "sana": r.date,
-                        "bino": r.building,
-                        "tuxum": r.eggs_collected_total,
-                        "yem_kg": r.feed_consumed_kg,
-                        "nobud": r.mortality_count,
-                        "harorat": r.avg_temperature,
-                    }
-                    for r in reports
-                ],
-                "songgi_vaznlar": [
-                    {"bino": w.building, "ortacha_g": w.avg_weight_grams, "meyor_g": w.target_weight_grams}
-                    for w in weights
-                ],
-                "filiallar": [
-                    {"nomi": b.name, "qushlar": b.current_birds, "kunlik_tuxum_reja": b.daily_egg_target}
-                    for b in branches
-                ],
-            },
-            ensure_ascii=False,
-        )
+        return {
+            "sana": today,
+            "davomat_kelganlar": present,
+            "davomat_kelmaganlar": absent,
+            "faol_topshiriqlar": [
+                {"sarlavha": t.title, "rol": t.assigned_to_role, "muddat": t.due_time, "holat": t.status}
+                for t in open_tasks[:15]
+            ],
+            "kam_qolgan_zahira": low_inv,
+            "ombor_zaxiralari": all_inv,
+            "songgi_kunlik_hisobotlar": [
+                {
+                    "sana": r.date,
+                    "bino": r.building,
+                    "tuxum": r.eggs_collected_total,
+                    "yem_kg": r.feed_consumed_kg,
+                    "nobud": r.mortality_count,
+                    "harorat": r.avg_temperature,
+                }
+                for r in reports
+            ],
+            "songgi_vaznlar": [
+                {"bino": w.building, "ortacha_g": w.avg_weight_grams, "meyor_g": w.target_weight_grams}
+                for w in weights
+            ],
+            "filiallar": [
+                {"nomi": b.name, "qushlar": b.current_birds, "kunlik_tuxum_reja": b.daily_egg_target}
+                for b in branches
+            ],
+        }
 
     my_milestones = SlesarMilestoneModel.query.filter_by(role=role).order_by(SlesarMilestoneModel.time.asc()).all()
     my_tasks = Task.query.filter_by(assigned_to_role=role).order_by(Task.id.desc()).limit(10).all()
-    return json.dumps(
-        {
-            "sana": today,
-            "sizning_rolingiz": role,
-            "kunlik_grafik": [
-                {"vaqt": m.time, "nomi": m.title, "holat": m.status} for m in my_milestones
-            ],
-            "sizning_topshiriqlaringiz": [
-                {"sarlavha": t.title, "muddat": t.due_time, "holat": t.status} for t in my_tasks
-            ],
-        },
-        ensure_ascii=False,
+    return {
+        "sana": today,
+        "sizning_rolingiz": role,
+        "kunlik_grafik": [
+            {"vaqt": m.time, "nomi": m.title, "holat": m.status} for m in my_milestones
+        ],
+        "sizning_topshiriqlaringiz": [
+            {"sarlavha": t.title, "muddat": t.due_time, "holat": t.status} for t in my_tasks
+        ],
+    }
+
+
+def _local_db_answer(question: str, role: str, ctx: dict) -> str:
+    """Deterministic Uzbek summary from live DB when Gemini is temporarily overloaded (503)."""
+    q = question.lower()
+    if role not in ANALYST_ROLES:
+        tasks = ctx.get("sizning_topshiriqlaringiz", [])
+        sched = ctx.get("kunlik_grafik", [])
+        done = sum(1 for m in sched if m["holat"] == "bajarildi")
+        return (
+            f"📅 Bugungi holat ({ctx['sana']}):\n"
+            f"• Sizning grafik: {done}/{len(sched)} bosqich bajarildi.\n"
+            f"• Topshiriqlar: {len(tasks)} ta."
+        )
+
+    if "davomat" in q or "kelmadi" in q or "kelgan" in q:
+        present = ctx.get("davomat_kelganlar", [])
+        absent = ctx.get("davomat_kelmaganlar", [])
+        return (
+            f"👥 Davomat tahlili ({ctx['sana']}):\n"
+            f"• Kelganlar ({len(present)} ta): {', '.join(present[:8]) or 'yo‘q'}\n"
+            f"• Hali belgilanmaganlar ({len(absent)} ta): {', '.join(absent[:8]) or 'hamma kelgan'}"
+        )
+
+    if "topshiriq" in q or "kechik" in q or "vazifa" in q:
+        tasks = ctx.get("faol_topshiriqlar", [])
+        if not tasks:
+            return "✅ Hozircha kechikayotgan yoki faol topshiriqlar yo‘q."
+        lines = [f"• {t['sarlavha']} ({t['rol']}, muddat: {t.get('muddat') or '-'})" for t in tasks[:6]]
+        return f"📋 Faol topshiriqlar ({len(tasks)} ta):\n" + "\n".join(lines)
+
+    if "ombor" in q or "yem" in q or "zahira" in q or "qoldi" in q:
+        low = ctx.get("kam_qolgan_zahira", [])
+        inv = ctx.get("ombor_zaxiralari", [])
+        return (
+            f"📦 Ombor va yem holati:\n"
+            f"• Kam qolganlar ({len(low)} ta): {', '.join(low) or 'yo‘q'}\n"
+            f"• Asosiy zaxiralar:\n  - " + "\n  - ".join(inv[:6])
+        )
+
+    present = ctx.get("davomat_kelganlar", [])
+    absent = ctx.get("davomat_kelmaganlar", [])
+    tasks = ctx.get("faol_topshiriqlar", [])
+    low = ctx.get("kam_qolgan_zahira", [])
+    branches = ctx.get("filiallar", [])
+    total_birds = sum(b.get("qushlar", 0) for b in branches)
+    return (
+        f"📊 Bugungi umumiy holat ({ctx['sana']}):\n"
+        f"• Jami qushlar ({len(branches)} filial): {total_birds:,} ta\n"
+        f"• Davomat: {len(present)} kelgan, {len(absent)} belgilanmagan\n"
+        f"• Faol topshiriqlar: {len(tasks)} ta\n"
+        f"• Kam qolgan zahiralar: {len(low)} ta"
     )
 
 
 def ask_farm_ai_analyst(question: str, role: str, user_name: str) -> str:
-    """Answers farm management or shift questions grounded in live DB data using Gemini (with OpenRouter fallback)."""
-    context_json = _build_grounded_context(role)
+    """Answers farm management or shift questions grounded in live DB data using Gemini (with OpenRouter & local DB fallback)."""
+    ctx = _build_grounded_context_dict(role)
+    context_json = json.dumps(ctx, ensure_ascii=False)
     system_prompt = (
         "Siz 'Uychi Parranda' fabrikasining AI Tahlilchisisiz. "
         "Faqat berilgan real ma'lumotlarga tayanib, aniq, qisqa va tushunarli o'zbek tilida javob bering. "
@@ -321,38 +387,40 @@ def ask_farm_ai_analyst(question: str, role: str, user_name: str) -> str:
         f"Real baza ma'lumotlari (JSON): {context_json}"
     )
 
-    client = _get_gemini_client()
-    if client:
-        from google.genai import types
-        response = client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents=f"{system_prompt}\n\nSavol: {question}",
-            config=types.GenerateContentConfig(temperature=0.2),
-        )
-        return (response.text or "Javob olinmadi.").strip()
+    api_key = Config.GEMINI_API_KEY or os.getenv('GEMINI_API_KEY')
+    if api_key:
+        try:
+            return _call_gemini_rest(
+                parts=[{"text": f"{system_prompt}\n\nSavol: {question}"}],
+                temperature=0.2,
+                json_mode=False,
+            )
+        except Exception:
+            pass
 
     openrouter_key = Config.OPENROUTER_API_KEY or os.getenv('OPENROUTER_API_KEY')
     if openrouter_key:
-        resp = httpx.post(
-            "https://openrouter.ai/api/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {openrouter_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": "google/gemini-2.5-flash",
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": question},
-                ],
-                "temperature": 0.2,
-            },
-            timeout=25.0,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        return (data["choices"][0]["message"]["content"] or "Javob olinmadi.").strip()
+        try:
+            resp = httpx.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {openrouter_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": "google/gemini-2.5-flash",
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": question},
+                    ],
+                    "temperature": 0.2,
+                },
+                timeout=15.0,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                return (data["choices"][0]["message"]["content"] or "Javob olinmadi.").strip()
+        except Exception:
+            pass
 
-    raise ValueError(
-        "GEMINI_API_KEY sozlanmagan. Railway Variables bo'limiga GEMINI_API_KEY qo'shing."
-    )
+    return _local_db_answer(question, role, ctx)
