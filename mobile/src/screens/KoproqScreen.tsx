@@ -57,6 +57,7 @@ export const KoproqScreen: React.FC = () => {
 
   const [pwModal, setPwModal] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<PhotoReport | null>(null);
   const [oldPw, setOldPw] = useState('');
   const [newPw, setNewPw] = useState('');
 
@@ -76,7 +77,7 @@ export const KoproqScreen: React.FC = () => {
         setAttendance(list.slice(0, 6));
       }
       if (Array.isArray(nRes.data)) setNotes(nRes.data);
-      if (Array.isArray(pRes.data)) setPhotos(pRes.data.slice(0, 5));
+      if (Array.isArray(pRes.data)) setPhotos(pRes.data.slice(0, 20));
       if (Array.isArray(rRes.data)) setReports(rRes.data.slice(0, 5));
       if (Array.isArray(bRes.data)) setBranches(bRes.data);
     } catch (e) {
@@ -248,26 +249,36 @@ export const KoproqScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      {/* Oxirgi Foto-Hisobotlar */}
-      {photos.length > 0 && (
-        <View style={[styles.section, CARD_SHADOW]}>
-          <View style={styles.secHeader}>
-            <ImageIcon size={16} color={COLORS.sky} />
-            <Text style={styles.secTitle}>OXIRGI FOTO-HISOBOTLAR ({photos.length})</Text>
-          </View>
-          {photos.map((p) => (
-            <View key={String(p.id)} style={styles.photoItem}>
-              <Image source={{ uri: p.imageUrl }} style={styles.thumb} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowText}>{p.title}</Text>
-                <Text style={styles.rowTime}>
-                  {p.uploaderName} • {p.timestamp}
-                </Text>
-              </View>
-            </View>
-          ))}
+      {/* Foto-Hisobotlar Galereyasi (har doim ko'rinadi) */}
+      <View style={[styles.section, CARD_SHADOW]}>
+        <View style={styles.secHeader}>
+          <ImageIcon size={16} color={COLORS.sky} />
+          <Text style={styles.secTitle}>FOTO-HISOBOTLAR GALEREYASI ({photos.length})</Text>
         </View>
-      )}
+        {photos.length === 0 ? (
+          <Text style={styles.emptyText}>
+            Hali foto-hisobotlar yo‘q. Yuqoridagi Kamera yoki Galereya orqali rasm yuklang — barcha rasmlar shu yerga tushadi.
+          </Text>
+        ) : (
+          <View style={styles.photoGrid}>
+            {photos.map((p) => (
+              <TouchableOpacity
+                key={String(p.id)}
+                style={styles.photoGridCard}
+                onPress={() => setSelectedPhoto(p)}
+              >
+                <Image source={{ uri: p.imageUrl }} style={styles.gridImage} resizeMode="cover" />
+                <View style={styles.gridInfo}>
+                  <Text style={styles.rowText} numberOfLines={1}>{p.title}</Text>
+                  <Text style={styles.rowTime} numberOfLines={1}>
+                    {p.uploaderName} • {p.timestamp}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </View>
 
       {/* Davomat Jurnali + Check-in */}
       <View style={[styles.section, CARD_SHADOW]}>
@@ -444,6 +455,51 @@ export const KoproqScreen: React.FC = () => {
         onClose={() => setCameraOpen(false)}
         onCapture={uploadPhotoAsset}
       />
+
+      {/* Katta rasm ko'rish oynasi */}
+      <Modal visible={!!selectedPhoto} transparent animationType="fade" onRequestClose={() => setSelectedPhoto(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { maxWidth: 560 }]}>
+            {selectedPhoto && (
+              <>
+                <Image
+                  source={{ uri: selectedPhoto.imageUrl }}
+                  style={styles.fullPhoto}
+                  resizeMode="contain"
+                />
+                <Text style={[styles.modalTitle, { marginBottom: 4, marginTop: 10 }]}>
+                  {selectedPhoto.title}
+                </Text>
+                <Text style={styles.rowTime}>
+                  {selectedPhoto.uploaderName} ({ROLE_LABELS[selectedPhoto.uploaderRole] || selectedPhoto.uploaderRole}) • {selectedPhoto.timestamp}
+                </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 }}>
+                  <TouchableOpacity
+                    onPress={async () => {
+                      try {
+                        await api.delete(`/api/photos/${selectedPhoto.id}`);
+                        setSelectedPhoto(null);
+                        await loadData();
+                      } catch {}
+                    }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10 }}
+                  >
+                    <Trash2 size={16} color={COLORS.danger} />
+                    <Text style={{ color: COLORS.danger, fontWeight: '700' }}>O‘chirish</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => setSelectedPhoto(null)}
+                    style={{ backgroundColor: COLORS.primary, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
+                  >
+                    <Text style={{ color: '#090E1A', fontWeight: '800' }}>Yopish</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 };
@@ -478,6 +534,19 @@ const styles = StyleSheet.create({
     borderTopColor: COLORS.border,
   },
   thumb: { width: 46, height: 46, borderRadius: 9, backgroundColor: COLORS.bg },
+  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  photoGridCard: {
+    width: '48%',
+    flexGrow: 1,
+    backgroundColor: COLORS.bg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  gridImage: { width: '100%', height: 130, backgroundColor: COLORS.surfaceAlt },
+  gridInfo: { padding: 8, gap: 2 },
+  fullPhoto: { width: '100%', height: 320, borderRadius: 12, backgroundColor: COLORS.bg },
   section: {
     backgroundColor: COLORS.surface,
     borderRadius: 15,

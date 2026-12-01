@@ -684,6 +684,16 @@ def add_photo_report():
     return jsonify({'success': True, 'photo': photo.to_dict()}), 201
 
 
+@app.route('/api/photos/<int:pid>', methods=['DELETE'])
+def delete_photo_report(pid):
+    photo = PhotoReportModel.query.get(pid)
+    if not photo:
+        return jsonify({'error': 'Foto hisobot topilmadi'}), 404
+    db.session.delete(photo)
+    db.session.commit()
+    return jsonify({'success': True})
+
+
 # -------------------------------------------------------------
 # 12. SWAGGER / OPENAPI SPECIFICATION & DOCS UI
 # -------------------------------------------------------------
