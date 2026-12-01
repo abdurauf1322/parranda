@@ -1060,11 +1060,12 @@ def api_ai_ask():
         return jsonify({'error': 'Savol matni majburiy'}), 400
 
     role = data.get('role') or session.get('role') or 'slesar'
+    user_id = int(data.get('userId') or session.get('user_id') or 1)
     user_name = data.get('userName') or session.get('full_name') or 'Xodim'
 
     try:
         from ai_service import ask_farm_ai_analyst
-        answer = ask_farm_ai_analyst(question, role, user_name)
+        answer = ask_farm_ai_analyst(question, role, user_name, user_id=user_id)
         return jsonify({'success': True, 'answer': answer})
     except ValueError as ve:
         return jsonify({'error': str(ve)}), 503

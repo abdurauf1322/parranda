@@ -43,6 +43,7 @@ export const AiAnalystModal: React.FC<Props> = ({ visible, onClose }) => {
         {
           question: q,
           role: user?.role || 'slesar',
+          userId: user?.id || 1,
           userName: user?.fullName || 'Xodim',
         },
         { timeout: 25000 }

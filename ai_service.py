@@ -1,19 +1,22 @@
 """
-UYCHI PARRANDA - Google Gemini AI Service (Audio + Text Analyst)
-Uses Gemini REST / google-genai with fast model fallback and a deterministic
-PostgreSQL summary fallback when Gemini experiences temporary 503 spikes.
+UYCHI PARRANDA - Google Gemini AI Service (Audio + Full-Project Text Analyst)
+Uses Gemini REST with fast model fallback and a comprehensive, typo-tolerant
+PostgreSQL & project-knowledge fallback covering all 12 roles and modules.
 """
 
 import base64
+import difflib
 import json
 import os
+import re
 from datetime import datetime
 import httpx
 from config import Config
 from models import (
     db, User, Branch, Attendance, Task, SlesarMilestoneModel,
     DailyFactoryReportModel, BranchInventoryItemModel,
-    ChickenWeightRecordModel, PersonalNoteModel
+    ChickenWeightRecordModel, PersonalNoteModel,
+    ChatMessageModel, PhotoReportModel
 )
 from push_service import broadcast_push_notification
 
@@ -29,6 +32,16 @@ AUDIO_MIME_MAP = {
     '.ogg': 'audio/ogg',
     '.webm': 'audio/webm',
 }
+
+APP_GUIDE_UZ = (
+    "Ilova qo‘llanmasi:\n"
+    "• Davomat: Asosiy ekrandagi 'Davomat belgilash' yoki Ko‘proq -> 'Keldim ✓' tugmasi orqali belgilanadi.\n"
+    "• Foto-hisobot: Ko‘proq -> Kamera (jonli surat) yoki Galereya orqali yuklanadi va 'FOTO-HISOBOTLAR GALEREYASI' ga tushadi.\n"
+    "• Ovozli hisobot: Asosiy ekrandagi yashil 'Ovozli Hisobot' tugmasini bosib gapirasiz.\n"
+    "• Kunlik hisobot (tuxum/yem/harorat): Asosiy ekrandagi 'Kunlik Hisobot' tugmasidan yuboriladi.\n"
+    "• Parolni o‘zgartirish: Ko‘proq -> 'Parolni o‘zgartirish' tugmasi orqali.\n"
+    "• 3-daqiqalik signal: Har bir ish bosqichidan 3 daqiqa oldin avtomatik ogohlantirish chalinadi."
+)
 
 
 def _guess_audio_mime(filename: str) -> str:
@@ -72,10 +85,7 @@ def _call_gemini_rest(parts: list, temperature: float = 0.2, json_mode: bool = F
 
 
 def analyze_voice_audio(filename: str, audio_bytes: bytes, role: str) -> dict:
-    """
-    Sends audio to Gemini Flash to transcribe Uzbek/Russian farm speech
-    and extract a structured role-appropriate action in one step.
-    """
+    """Sends audio to Gemini Flash to transcribe Uzbek/Russian speech and extract role action."""
     mime_type = _guess_audio_mime(filename)
     b64_audio = base64.b64encode(audio_bytes).decode('ascii')
 
@@ -255,8 +265,10 @@ def execute_voice_action(app, user_id: int, role: str, user_name: str, action_da
     return {"savedType": "note", "message": "Ovozli eslatma saqlandi"}
 
 
-def _build_grounded_context_dict(role: str) -> dict:
+def _build_grounded_context_dict(role: str, user_id: int = 1) -> dict:
     today = datetime.now().strftime("%Y-%m-%d")
+    my_notes = PersonalNoteModel.query.filter_by(user_id=user_id).order_by(PersonalNoteModel.id.desc()).limit(5).all()
+    chat_msgs = ChatMessageModel.query.order_by(ChatMessageModel.id.desc()).limit(6).all()
 
     if role in ANALYST_ROLES:
         users = User.query.all()
@@ -266,25 +278,33 @@ def _build_grounded_context_dict(role: str) -> dict:
         present = [f"{a.user_name} ({a.check_in_time})" for a in att_today]
 
         open_tasks = Task.query.filter(Task.status.notin_(["bajarildi", "tasdiqlandi"])).all()
+        done_tasks = Task.query.filter(Task.status.in_(["bajarildi", "tasdiqlandi"])).all()
         inv_items = BranchInventoryItemModel.query.all()
         low_inv = [
             f"{i.name}: {i.quantity} {i.unit} (min {i.min_threshold})"
             for i in inv_items
             if i.quantity <= (i.min_threshold or 0)
         ]
-        all_inv = [f"{i.name} ({i.branch_id}): {i.quantity} {i.unit}" for i in inv_items[:12]]
+        all_inv = [f"{i.name} ({i.branch_id}): {i.quantity} {i.unit}" for i in inv_items[:15]]
         reports = DailyFactoryReportModel.query.order_by(DailyFactoryReportModel.id.desc()).limit(5).all()
         weights = ChickenWeightRecordModel.query.order_by(ChickenWeightRecordModel.id.desc()).limit(5).all()
         branches = Branch.query.all()
+        photos = PhotoReportModel.query.order_by(PhotoReportModel.id.desc()).limit(5).all()
+        all_milestones = SlesarMilestoneModel.query.order_by(SlesarMilestoneModel.time.asc()).all()
 
         return {
             "sana": today,
+            "xodimlar": [
+                {"ism": u.full_name, "rol": u.role, "telefon": u.phone, "filial": u.branch_id}
+                for u in users
+            ],
             "davomat_kelganlar": present,
             "davomat_kelmaganlar": absent,
             "faol_topshiriqlar": [
                 {"sarlavha": t.title, "rol": t.assigned_to_role, "muddat": t.due_time, "holat": t.status}
                 for t in open_tasks[:15]
             ],
+            "bajarilgan_topshiriqlar_soni": len(done_tasks),
             "kam_qolgan_zahira": low_inv,
             "ombor_zaxiralari": all_inv,
             "songgi_kunlik_hisobotlar": [
@@ -303,13 +323,34 @@ def _build_grounded_context_dict(role: str) -> dict:
                 for w in weights
             ],
             "filiallar": [
-                {"nomi": b.name, "qushlar": b.current_birds, "kunlik_tuxum_reja": b.daily_egg_target}
+                {
+                    "nomi": b.name,
+                    "manzil": b.location,
+                    "sigim": b.bird_capacity,
+                    "qushlar": b.current_birds,
+                    "kunlik_tuxum_reja": b.daily_egg_target,
+                    "rahbar": b.manager_name,
+                }
                 for b in branches
             ],
+            "jadvallar": [
+                {"rol": m.role or "slesar", "vaqt": m.time, "nomi": m.title, "holat": m.status}
+                for m in all_milestones[:40]
+            ],
+            "songgi_chat": [
+                {"kim": c.sender_name, "matn": c.message, "elon": c.is_announcement, "vaqt": c.timestamp}
+                for c in chat_msgs
+            ],
+            "foto_hisobotlar": [
+                {"kim": p.uploader_name, "rol": p.uploader_role, "sarlavha": p.title, "vaqt": p.timestamp}
+                for p in photos
+            ],
+            "shaxsiy_zametkalar": [n.content for n in my_notes],
         }
 
     my_milestones = SlesarMilestoneModel.query.filter_by(role=role).order_by(SlesarMilestoneModel.time.asc()).all()
     my_tasks = Task.query.filter_by(assigned_to_role=role).order_by(Task.id.desc()).limit(10).all()
+    my_photos = PhotoReportModel.query.filter_by(uploader_role=role).order_by(PhotoReportModel.id.desc()).limit(5).all()
     return {
         "sana": today,
         "sizning_rolingiz": role,
@@ -319,49 +360,88 @@ def _build_grounded_context_dict(role: str) -> dict:
         "sizning_topshiriqlaringiz": [
             {"sarlavha": t.title, "muddat": t.due_time, "holat": t.status} for t in my_tasks
         ],
+        "songgi_chat": [
+            {"kim": c.sender_name, "matn": c.message, "elon": c.is_announcement} for c in chat_msgs
+        ],
+        "foto_hisobotlar": [
+            {"sarlavha": p.title, "vaqt": p.timestamp} for p in my_photos
+        ],
+        "shaxsiy_zametkalar": [n.content for n in my_notes],
     }
 
 
 def _fuzzy_has(q_words: list, keywords: list) -> bool:
     """Matches exact substrings or close typos (e.g. 'tovuk'~'tovuq', 'davmat'~'davomat')."""
-    import difflib
     q_joined = " ".join(q_words)
     for kw in keywords:
         if kw in q_joined:
             return True
         for w in q_words:
-            if len(w) >= 4 and difflib.SequenceMatcher(None, w, kw).ratio() >= 0.75:
+            if len(w) >= 4 and difflib.SequenceMatcher(None, w, kw).ratio() >= 0.74:
                 return True
     return False
 
 
 def _local_db_answer(question: str, role: str, ctx: dict) -> str:
-    """Typo-tolerant Uzbek Q&A grounded in live DB when Gemini is temporarily overloaded (503)."""
-    import re
+    """Typo-tolerant Uzbek Q&A covering all project modules when Gemini is overloaded."""
     q = question.lower().strip()
     q_words = re.findall(r"[a-zA-Z0-9'‘’ʻ]+", q)
 
-    if _fuzzy_has(q_words, ["salom", "assalom", "qalay", "yordam", "nima qila"]):
+    if _fuzzy_has(q_words, ["salom", "assalom", "qalay", "yordam", "qila olasan"]):
         return (
             "Assalomu alaykum! Men Uychi Parranda AI yordamchisiman.\n"
-            "Mendan davomat, topshiriqlar, ombor/yem, tuxum hisobotlari, qushlar vazni va filiallar haqida istalgan savolni (hatto imlo xatosi bilan ham) so'rashingiz mumkin."
+            "Men xodimlar, telefon raqamlar, davomat, topshiriqlar, ombor/yem, tuxum hisobotlari, qushlar vazni, filiallar, jadvallar, chat, foto-hisobot va ilovadan foydalanish bo‘yicha barcha savollarga javob bera olaman."
         )
+
+    if _fuzzy_has(q_words, ["qanday", "qanaqa", "parol", "mikrofon", "ovozli", "kamera", "bildirishnoma", "signal"]):
+        return APP_GUIDE_UZ
+
+    if _fuzzy_has(q_words, ["chat", "elon", "xabar"]):
+        msgs = ctx.get("songgi_chat", [])
+        if not msgs:
+            return "💬 Umumiy chatda hozircha xabarlar yo‘q."
+        return "💬 So‘nggi chat xabarlari:\n" + "\n".join(
+            f"• {m['kim']}{' [E’LON]' if m.get('elon') else ''}: {m['matn']}" for m in msgs[:5]
+        )
+
+    if _fuzzy_has(q_words, ["foto", "rasm", "galereya", "surat"]):
+        photos = ctx.get("foto_hisobotlar", [])
+        if not photos:
+            return "📸 Hozircha yuklangan foto-hisobotlar yo‘q. Ko‘proq -> Kamera orqali yuklashingiz mumkin."
+        return f"📸 So‘nggi foto-hisobotlar ({len(photos)} ta):\n" + "\n".join(
+            f"• {p.get('sarlavha')} ({p.get('kim', role)}, {p['vaqt']})" for p in photos[:5]
+        )
+
+    if _fuzzy_has(q_words, ["zametka", "eslatma"]):
+        notes = ctx.get("shaxsiy_zametkalar", [])
+        if not notes:
+            return "📝 Sizda hozircha shaxsiy zametkalar yo‘q."
+        return "📝 Shaxsiy zametkalaringiz:\n" + "\n".join(f"• {n}" for n in notes[:5])
 
     if role not in ANALYST_ROLES:
         tasks = ctx.get("sizning_topshiriqlaringiz", [])
         sched = ctx.get("kunlik_grafik", [])
         done = sum(1 for m in sched if m["holat"] == "bajarildi")
-        if _fuzzy_has(q_words, ["grafik", "bosqich", "ish", "jadval", "holat"]):
-            return (
-                f"📅 Sizning bugungi grafigingiz ({ctx['sana']}):\n"
-                f"• Bajarilgan: {done}/{len(sched)} bosqich.\n"
-                f"• Topshiriqlar: {len(tasks)} ta."
-            )
-        if _fuzzy_has(q_words, ["topshiriq", "vazifa"]):
+        if _fuzzy_has(q_words, ["grafik", "bosqich", "jadval", "vaqt", "soat", "navbatdagi", "holat", "umumiy"]):
+            lines = [f"• {m['vaqt']} — {m['nomi']} ({m['holat']})" for m in sched[:6]]
+            return f"📅 Sizning grafigingiz ({done}/{len(sched)} bajarildi):\n" + "\n".join(lines)
+        if _fuzzy_has(q_words, ["topshiriq", "vazifa", "ish"]):
             if not tasks:
                 return "✅ Sizga biriktirilgan faol topshiriqlar yo‘q."
             return "📋 Sizning topshiriqlaringiz:\n" + "\n".join(f"• {t['sarlavha']} ({t['holat']})" for t in tasks[:5])
-        return "Kechirasiz, bu savolga aniq javob bera olmayman (buni bilmayman). Siz faqat o'zingizning kunlik grafigingiz va topshiriqlaringiz haqida so'rashingiz mumkin."
+        return "Kechirasiz, bu savol bo‘yicha ma’lumotim yo‘q (buni bilmayman). Siz o‘z grafigingiz, topshiriqlaringiz, chat va ilova qo‘llanmasi haqida so‘rashingiz mumkin."
+
+    if _fuzzy_has(q_words, ["telefon", "raqam", "nomer", "xodimlar", "lavozim", "direktor", "slesar", "veterinar", "elektrik", "qorovul", "oshpaz", "tozalik", "haydovchi", "kadrlar", "statistikachi"]):
+        users = ctx.get("xodimlar", [])
+        matched = [u for u in users if any(w in (u["rol"] + " " + u["ism"]).lower() for w in q_words if len(w) >= 4)]
+        target = matched if matched else users
+        lines = [f"• {u['ism']} ({u['rol']}) — {u['telefon'] or 'raqam yo‘q'}" for u in target[:12]]
+        return f"👤 Xodimlar ({len(target)} ta):\n" + "\n".join(lines)
+
+    if _fuzzy_has(q_words, ["grafik", "bosqich", "jadval", "vaqt", "soat"]):
+        sched = ctx.get("jadvallar", [])
+        lines = [f"• [{m['rol']}] {m['vaqt']} — {m['nomi']} ({m['holat']})" for m in sched[:8]]
+        return "⏱ Bo‘limlar kunlik grafigidan:\n" + "\n".join(lines)
 
     if _fuzzy_has(q_words, ["davomat", "kelmadi", "kelgan", "xodim", "ishchi", "kimlar"]):
         present = ctx.get("davomat_kelganlar", [])
@@ -372,26 +452,27 @@ def _local_db_answer(question: str, role: str, ctx: dict) -> str:
             f"• Hali belgilanmaganlar ({len(absent)} ta): {', '.join(absent[:8]) or 'hamma kelgan'}"
         )
 
-    if _fuzzy_has(q_words, ["topshiriq", "kechik", "vazifa", "ishlar"]):
+    if _fuzzy_has(q_words, ["topshiriq", "kechik", "vazifa", "ishlar", "baho", "yulduz"]):
         tasks = ctx.get("faol_topshiriqlar", [])
+        done_cnt = ctx.get("bajarilgan_topshiriqlar_soni", 0)
         if not tasks:
-            return "✅ Hozircha kechikayotgan yoki faol topshiriqlar yo‘q."
+            return f"✅ Faol topshiriqlar yo‘q (bajarilganlar: {done_cnt} ta)."
         lines = [f"• {t['sarlavha']} ({t['rol']}, muddat: {t.get('muddat') or '-'})" for t in tasks[:6]]
-        return f"📋 Faol topshiriqlar ({len(tasks)} ta):\n" + "\n".join(lines)
+        return f"📋 Faol topshiriqlar ({len(tasks)} ta, bajarilgan: {done_cnt}):\n" + "\n".join(lines)
 
-    if _fuzzy_has(q_words, ["ombor", "yem", "zahira", "zaxira", "dori", "kombikorm", "bugdoy", "qoldi"]):
+    if _fuzzy_has(q_words, ["ombor", "yem", "zahira", "zaxira", "dori", "kombikorm", "bugdoy", "qoldi", "tara"]):
         low = ctx.get("kam_qolgan_zahira", [])
         inv = ctx.get("ombor_zaxiralari", [])
         return (
             f"📦 Ombor va yem holati:\n"
             f"• Kam qolganlar ({len(low)} ta): {', '.join(low) or 'yo‘q'}\n"
-            f"• Asosiy zaxiralar:\n  - " + "\n  - ".join(inv[:6])
+            f"• Asosiy zaxiralar:\n  - " + "\n  - ".join(inv[:8])
         )
 
-    if _fuzzy_has(q_words, ["filial", "qush", "tovuq", "parranda", "chortoq", "pop", "yangiqorgon", "kosonsoy", "norin"]):
+    if _fuzzy_has(q_words, ["filial", "qush", "tovuq", "parranda", "sigim", "manzil", "chortoq", "pop", "yangiqorgon", "kosonsoy", "norin"]):
         branches = ctx.get("filiallar", [])
         total_birds = sum(b.get("qushlar", 0) for b in branches)
-        lines = [f"• {b['nomi']}: {b['qushlar']:,} ta qush (kunlik reja: {b['kunlik_tuxum_reja']:,} tuxum)" for b in branches]
+        lines = [f"• {b['nomi']} ({b['manzil']}): {b['qushlar']:,}/{b['sigim']:,} qush, reja: {b['kunlik_tuxum_reja']:,} tuxum, rahbar: {b['rahbar']}" for b in branches]
         return f"🏭 Filiallar ({len(branches)} ta, jami {total_birds:,} qush):\n" + "\n".join(lines)
 
     if _fuzzy_has(q_words, ["tuxum", "hisobot", "harorat", "nobud", "kunlik"]):
@@ -425,20 +506,21 @@ def _local_db_answer(question: str, role: str, ctx: dict) -> str:
 
     return (
         "Kechirasiz, bu savol bo‘yicha aniq ma’lumotim yo‘q (buni bilmayman).\n"
-        "Men fabrika davomat, ombor/yem, tuxum hisobotlari, qushlar vazni, filiallar va topshiriqlar haqida javob bera olaman."
+        "Men xodimlar, telefon raqamlar, davomat, ombor/yem, tuxum hisobotlari, qushlar vazni, filiallar, jadvallar, chat, foto-hisobot va ilova qo‘llanmasi haqida javob bera olaman."
     )
 
 
-def ask_farm_ai_analyst(question: str, role: str, user_name: str) -> str:
-    """Answers farm management or shift questions grounded in live DB data using Gemini (with OpenRouter & local DB fallback)."""
-    ctx = _build_grounded_context_dict(role)
+def ask_farm_ai_analyst(question: str, role: str, user_name: str, user_id: int = 1) -> str:
+    """Answers farm management, project, or shift questions grounded in live DB data."""
+    ctx = _build_grounded_context_dict(role, user_id=user_id)
     context_json = json.dumps(ctx, ensure_ascii=False)
     system_prompt = (
         "Siz 'Uychi Parranda' fabrikasining aqlli AI yordamchisi va tahlilchisisiz.\n"
         "Qoidalar:\n"
-        "1. Foydalanuvchi yozishda imlo xato qilsa ham (masalan 'tovuk', 'chortok', 'davmat'), ma'nosini tushunib to'g'ri javob bering.\n"
-        "2. Oddiy savollarga (salomlashish, parrandachilik maslahati, ilovadan foydalanish) va bazadagi real ma'lumotlarga aniq o'zbek tilida javob bering.\n"
+        "1. Foydalanuvchi yozishda imlo xato qilsa ham (masalan 'tovuk', 'chortok', 'davmat', 'telifon'), ma'nosini tushunib to'g'ri javob bering.\n"
+        "2. Loyiha ichidagi barcha ma'lumotlar (xodimlar, telefonlar, davomat, topshiriqlar, ombor, vazn, filiallar, jadvallar, chat, foto-hisobotlar, zametkalar) va ilovadan foydalanish bo'yicha savollarga aniq o'zbek tilida javob bering.\n"
         "3. Agar savol javobini haqiqatan bilmasangiz yoki bazada bu ma'lumot bo'lmasa, taxmin qilmang — ochiqcha 'Kechirasiz, buni bilmayman (bazada bunday ma'lumot yo'q)' deb ayting.\n"
+        f"{APP_GUIDE_UZ}\n"
         f"Foydalanuvchi: {user_name} (Rol: {role})\n"
         f"Real baza ma'lumotlari (JSON): {context_json}"
     )
