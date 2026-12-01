@@ -995,7 +995,7 @@ def api_fcm_unregister():
 
 
 # -------------------------------------------------------------
-# 14. AI VOICE REPORTING & ANALYST (GROQ WHISPER + LLAMA 3.3)
+# 14. AI VOICE REPORTING & ANALYST (GOOGLE GEMINI)
 # -------------------------------------------------------------
 
 @app.route('/api/ai/voice-report', methods=['POST'])
@@ -1010,13 +1010,14 @@ def api_ai_voice_report():
     auto_confirm = request.form.get('autoConfirm', 'false').lower() == 'true'
 
     try:
-        from ai_service import transcribe_audio_bytes, extract_voice_action, execute_voice_action
+        from ai_service import analyze_voice_audio, execute_voice_action
         audio_bytes = audio_file.read()
-        transcript = transcribe_audio_bytes(audio_file.filename or 'voice.m4a', audio_bytes)
+        result = analyze_voice_audio(audio_file.filename or 'voice.m4a', audio_bytes, role)
+        transcript = result.get('transcript', '')
         if not transcript:
             return jsonify({'error': 'Ovoz aniqlanmadi, qayta urinib ko\'ring'}), 400
 
-        extracted = extract_voice_action(transcript, role)
+        extracted = result['extracted']
         saved_result = None
         if auto_confirm:
             saved_result = execute_voice_action(app, user_id, role, user_name, extracted)

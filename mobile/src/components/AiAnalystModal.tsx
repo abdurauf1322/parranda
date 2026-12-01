@@ -62,7 +62,7 @@ export const AiAnalystModal: React.FC<Props> = ({ visible, onClose }) => {
         <View style={styles.header}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Sparkles size={20} color={COLORS.amber} />
-            <Text style={styles.title}>AI Tahlilchi (Llama 3.3)</Text>
+            <Text style={styles.title}>AI Tahlilchi (Gemini)</Text>
           </View>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
             <X size={20} color={COLORS.textMuted} />

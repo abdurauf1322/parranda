@@ -1,12 +1,13 @@
 """
-UYCHI PARRANDA - Groq AI Service (Whisper STT + Llama 3.3 70B Analyst)
-Handles Uzbek/Russian mixed voice transcription, structured farm action extraction,
-and role-aware grounded farm analytics Q&A.
+UYCHI PARRANDA - Google Gemini AI Service (Audio + Text Analyst)
+Uses google-genai (gemini-2.5-flash) for native Uzbek/Russian voice-to-action
+extraction and grounded farm analytics Q&A, with optional OpenRouter text fallback.
 """
 
 import json
 import os
 from datetime import datetime
+import httpx
 from config import Config
 from models import (
     db, User, Branch, Attendance, Task, SlesarMilestoneModel,
@@ -18,58 +19,60 @@ from push_service import broadcast_push_notification
 
 ANALYST_ROLES = {'direktor', 'ish_boshqaruvchi', 'statistikachi', 'veterinar', 'kadrlar'}
 
+AUDIO_MIME_MAP = {
+    '.m4a': 'audio/mp4',
+    '.mp4': 'audio/mp4',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.webm': 'audio/webm',
+}
 
-def _get_groq_client():
-    api_key = Config.GROQ_API_KEY or os.getenv('GROQ_API_KEY')
+
+def _get_gemini_client():
+    api_key = Config.GEMINI_API_KEY or os.getenv('GEMINI_API_KEY')
     if not api_key:
+        return None
+    from google import genai
+    return genai.Client(api_key=api_key)
+
+
+def _guess_audio_mime(filename: str) -> str:
+    ext = os.path.splitext((filename or '').lower())[1]
+    return AUDIO_MIME_MAP.get(ext, 'audio/mp4')
+
+
+def analyze_voice_audio(filename: str, audio_bytes: bytes, role: str) -> dict:
+    """
+    Sends audio directly to gemini-2.5-flash to transcribe Uzbek/Russian farm speech
+    and extract a structured role-appropriate action in one step.
+    """
+    client = _get_gemini_client()
+    if not client:
         raise ValueError(
-            "GROQ_API_KEY sozlanmagan. Railway Variables bo'limiga GROQ_API_KEY qo'shing."
+            "GEMINI_API_KEY sozlanmagan. Railway Variables bo'limiga GEMINI_API_KEY qo'shing."
         )
-    try:
-        from groq import Groq
-    except ImportError as exc:
-        raise ValueError("groq kutubxonasi o'rnatilmagan.") from exc
-    return Groq(api_key=api_key)
 
+    from google.genai import types
 
-def transcribe_audio_bytes(filename: str, audio_bytes: bytes) -> str:
-    """Transcribes farm voice audio using Groq whisper-large-v3-turbo."""
-    client = _get_groq_client()
-    safe_name = filename or "voice_report.m4a"
-    result = client.audio.transcriptions.create(
-        file=(safe_name, audio_bytes),
-        model="whisper-large-v3-turbo",
-        response_format="text",
-        prompt="Uychi Parranda fermasi, tuxum, yem, slesar, veterinar, bino, qop, kg, topshiriq.",
-    )
-    if isinstance(result, str):
-        return result.strip()
-    return getattr(result, "text", str(result)).strip()
-
-
-def extract_voice_action(transcript: str, role: str) -> dict:
-    """
-    Uses Llama 3.3 70B (JSON mode) to convert spoken Uzbek/Russian farm speech
-    into a structured, role-appropriate farm action.
-    """
-    client = _get_groq_client()
-
-    system_prompt = (
+    mime_type = _guess_audio_mime(filename)
+    prompt = (
         "Siz 'Uychi Parranda' parrandachilik fabrikasining AI yordamchisisiz. "
-        "Xodimning ovozli matnini tahlil qilib, faqat JSON formatida qaytaring.\n"
+        "Audio yozuvni (o'zbek/rus tilida) aniq matnga o'giring va xodim roliga mos strukturali JSON qaytaring.\n"
         f"Xodimning roli: {role}\n\n"
-        "Mumkin bo'lgan actionType qiymatlari:\n"
-        "- 'complete_milestone': agar xodim navbatdagi bosqichni/ishni bajarganini aytsa (slesar, veterinar, elektrik, haydovchi_tuxum, haydovchi_yem, qorovul, oshpaz, tozalik).\n"
-        "- 'daily_report': agar tuxum soni, yem sarfi (kg), nobudlik yoki bino harorati haqida hisobot aytsa (slesar, statistikachi, ish_boshqaruvchi, veterinar).\n"
-        "- 'create_task': agar direktor yoki ish_boshqaruvchi boshqa rolga topshiriq bersa (assignedToRole: slesar|veterinar|elektrik|haydovchi_tuxum|haydovchi_yem|qorovul|oshpaz|tozalik).\n"
-        "- 'weight_record': agar qushlar vazni (gramm) haqida aytsa (veterinar, statistikachi).\n"
-        "- 'inventory_update': agar ombor mahsuloti/yem/dori qo'shish yoki sarfi haqida aytsa.\n"
-        "- 'personal_note': boshqa umumiy eslatma/patrul/oshxona yozuvi bo'lsa.\n\n"
-        "JSON strukturasi:\n"
+        "Mumkin bo'lgan action_type qiymatlari:\n"
+        "- 'complete_milestone': xodim navbatdagi bosqich/ishni bajarganini aytsa (slesar, veterinar, elektrik, haydovchi_tuxum, haydovchi_yem, qorovul, oshpaz, tozalik).\n"
+        "- 'daily_report': tuxum soni, yem sarfi (kg), nobudlik yoki bino harorati haqida hisobot.\n"
+        "- 'create_task': direktor yoki ish_boshqaruvchi boshqa rolga topshiriq bersa (assignedToRole: slesar|veterinar|elektrik|haydovchi_tuxum|haydovchi_yem|qorovul|oshpaz|tozalik).\n"
+        "- 'weight_record': qushlar vazni (gramm) haqida.\n"
+        "- 'inventory_update': ombor mahsuloti/yem/dori qo'shish yoki sarfi.\n"
+        "- 'personal_note': boshqa umumiy eslatma, darvoza/patrul yoki oshxona yozuvi.\n\n"
+        "Faqat quyidagi JSON formatida javob bering:\n"
         "{\n"
-        '  "actionType": "...",\n'
-        '  "summaryUz": "Qisqa va tushunarli o\'zbekcha xulosa",\n'
-        '  "payload": {\n'
+        '  "transcript": "Audio ichidagi aniq so\'zlar",\n'
+        '  "action_type": "...",\n'
+        '  "summary_uz": "Qisqa va tushunarli o\'zbekcha xulosa",\n'
+        '  "data": {\n'
         '    "building": "1-Bino",\n'
         '    "eggsCollectedTotal": 0,\n'
         '    "feedConsumedKg": 0,\n'
@@ -87,29 +90,40 @@ def extract_voice_action(transcript: str, role: str) -> dict:
         "}"
     )
 
-    completion = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        temperature=0.1,
-        response_format={"type": "json_object"},
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Ovozli matn: {transcript}"},
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=[
+            types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+            prompt,
         ],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.1,
+        ),
     )
-    raw = completion.choices[0].message.content or "{}"
+
+    raw = (response.text or "{}").strip()
     parsed = json.loads(raw)
+    transcript = (parsed.get("transcript") or "").strip()
+    action_type = parsed.get("action_type") or parsed.get("actionType") or "personal_note"
+    summary_uz = parsed.get("summary_uz") or parsed.get("summaryUz") or transcript
+    payload = parsed.get("data") or parsed.get("payload") or {}
+
     return {
-        "actionType": parsed.get("actionType", "personal_note"),
-        "summaryUz": parsed.get("summaryUz") or transcript,
-        "payload": parsed.get("payload") or {},
+        "transcript": transcript,
+        "extracted": {
+            "actionType": action_type,
+            "summaryUz": summary_uz,
+            "payload": payload,
+        },
     }
 
 
 def execute_voice_action(app, user_id: int, role: str, user_name: str, action_data: dict) -> dict:
     """Executes the extracted/confirmed voice action against the database."""
-    action_type = action_data.get("actionType", "personal_note")
-    payload = action_data.get("payload") or {}
-    notes = payload.get("notes") or action_data.get("summaryUz") or ""
+    action_type = action_data.get("actionType") or action_data.get("action_type") or "personal_note"
+    payload = action_data.get("payload") or action_data.get("data") or {}
+    notes = payload.get("notes") or action_data.get("summaryUz") or action_data.get("summary_uz") or ""
 
     if action_type == "complete_milestone":
         m = (
@@ -148,7 +162,7 @@ def execute_voice_action(app, user_id: int, role: str, user_name: str, action_da
             broadcast_push_notification(
                 app,
                 payload_dict={
-                    "title": f"🎙 Yangi topshiriq: {task.title}",
+                    "title": f"Yangi topshiriq: {task.title}",
                     "body": f"{user_name} ovozli topshiriq yubordi",
                     "url": "/tasks",
                 },
@@ -211,7 +225,6 @@ def execute_voice_action(app, user_id: int, role: str, user_name: str, action_da
         db.session.commit()
         return {"savedType": "inventory", "message": f"Ombor yozuvi qo'shildi: {inv.name} ({inv.quantity} {inv.unit})"}
 
-    # Fallback: PersonalNoteModel
     note = PersonalNoteModel(
         user_id=user_id,
         title="Ovozli hisobot",
@@ -280,7 +293,6 @@ def _build_grounded_context(role: str) -> str:
             ensure_ascii=False,
         )
 
-    # Scoped context for operational workers
     my_milestones = SlesarMilestoneModel.query.filter_by(role=role).order_by(SlesarMilestoneModel.time.asc()).all()
     my_tasks = Task.query.filter_by(assigned_to_role=role).order_by(Task.id.desc()).limit(10).all()
     return json.dumps(
@@ -299,10 +311,8 @@ def _build_grounded_context(role: str) -> str:
 
 
 def ask_farm_ai_analyst(question: str, role: str, user_name: str) -> str:
-    """Answers farm management or shift questions grounded in live DB data."""
-    client = _get_groq_client()
+    """Answers farm management or shift questions grounded in live DB data using Gemini (with OpenRouter fallback)."""
     context_json = _build_grounded_context(role)
-
     system_prompt = (
         "Siz 'Uychi Parranda' fabrikasining AI Tahlilchisisiz. "
         "Faqat berilgan real ma'lumotlarga tayanib, aniq, qisqa va tushunarli o'zbek tilida javob bering. "
@@ -311,12 +321,38 @@ def ask_farm_ai_analyst(question: str, role: str, user_name: str) -> str:
         f"Real baza ma'lumotlari (JSON): {context_json}"
     )
 
-    completion = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        temperature=0.2,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": question},
-        ],
+    client = _get_gemini_client()
+    if client:
+        from google.genai import types
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=f"{system_prompt}\n\nSavol: {question}",
+            config=types.GenerateContentConfig(temperature=0.2),
+        )
+        return (response.text or "Javob olinmadi.").strip()
+
+    openrouter_key = Config.OPENROUTER_API_KEY or os.getenv('OPENROUTER_API_KEY')
+    if openrouter_key:
+        resp = httpx.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {openrouter_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": "google/gemini-2.5-flash",
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": question},
+                ],
+                "temperature": 0.2,
+            },
+            timeout=25.0,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        return (data["choices"][0]["message"]["content"] or "Javob olinmadi.").strip()
+
+    raise ValueError(
+        "GEMINI_API_KEY sozlanmagan. Railway Variables bo'limiga GEMINI_API_KEY qo'shing."
     )
-    return (completion.choices[0].message.content or "Javob olinmadi.").strip()

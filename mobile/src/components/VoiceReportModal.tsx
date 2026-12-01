@@ -189,7 +189,7 @@ export const VoiceReportModal: React.FC<Props> = ({ visible, onClose, onSaved })
               </TouchableOpacity>
               <Text style={styles.micLabel}>
                 {processing
-                  ? 'Whisper + AI tahlil qilmoqda...'
+                  ? 'AI ovozni tahlil qilmoqda...'
                   : recording
                   ? 'Yozilmoqda... To‘xtatish uchun bosing'
                   : 'Gapirish uchun bosing'}

@@ -71,5 +71,6 @@ class Config:
     # 5. Frontend & CORS
     FRONTEND_URL = os.getenv('FRONTEND_URL')
 
-    # 6. Groq AI (Whisper STT + Llama 3.3 70B)
-    GROQ_API_KEY = os.getenv('GROQ_API_KEY')
+    # 6. Google Gemini AI & OpenRouter Fallback
+    GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
+    OPENROUTER_API_KEY = os.getenv('OPENROUTER_API_KEY')
