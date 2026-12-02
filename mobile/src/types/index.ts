@@ -53,6 +53,9 @@ export interface ChatMessage {
   senderId?: number;
   senderName: string;
   senderRole: string;
+  recipientId?: number | null;
+  recipientName?: string | null;
+  recipientRole?: string | null;
   message: string;
   isAnnouncement: boolean;
   timestamp: string;

@@ -414,7 +414,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             </TouchableOpacity>
             <View style={[styles.kpiCard, CARD_SHADOW]}>
               <Users size={18} color={COLORS.primary} />
-              <Text style={styles.kpiValue}>{attendanceList.length} / 12</Text>
+              <Text style={styles.kpiValue}>{attendanceList.length} / {allUsers.length || 13}</Text>
               <Text style={styles.kpiLabel}>Bugungi Davomat</Text>
             </View>
             <View style={[styles.kpiCard, CARD_SHADOW]}>

@@ -53,6 +53,17 @@ with app.app_context():
                 if 'batch_kg' not in tw_cols:
                     db.session.execute(text("ALTER TABLE tuxum_weight_records ADD COLUMN batch_kg FLOAT"))
                     db.session.commit()
+            if insp.has_table('chat_messages'):
+                cm_cols = [c['name'] for c in insp.get_columns('chat_messages')]
+                if 'recipient_id' not in cm_cols:
+                    db.session.execute(text("ALTER TABLE chat_messages ADD COLUMN recipient_id INTEGER"))
+                    db.session.commit()
+                if 'recipient_name' not in cm_cols:
+                    db.session.execute(text("ALTER TABLE chat_messages ADD COLUMN recipient_name VARCHAR(128)"))
+                    db.session.commit()
+                if 'recipient_role' not in cm_cols:
+                    db.session.execute(text("ALTER TABLE chat_messages ADD COLUMN recipient_role VARCHAR(64)"))
+                    db.session.commit()
         except Exception as mig_err:
             db.session.rollback()
             print(f"[DB MIGRATION INFO] {mig_err}")
@@ -558,27 +569,94 @@ def delete_weight_record(wid):
 
 @app.route('/api/chat', methods=['GET'])
 def get_chat_messages():
-    messages = ChatMessageModel.query.order_by(ChatMessageModel.id.asc()).limit(100).all()
+    viewer_role = (request.args.get('role') or session.get('role') or '').strip()
+    if viewer_role == 'direktor':
+        return jsonify({'error': 'Direktor uchun Chat o‘chirilgan'}), 403
+
+    raw_user_id = request.args.get('userId') or session.get('user_id')
+    query = ChatMessageModel.query
+    if raw_user_id:
+        try:
+            uid = int(raw_user_id)
+            query = query.filter(
+                (ChatMessageModel.recipient_id.is_(None))
+                | (ChatMessageModel.sender_id == uid)
+                | (ChatMessageModel.recipient_id == uid)
+            )
+        except (TypeError, ValueError):
+            query = query.filter(ChatMessageModel.recipient_id.is_(None))
+    else:
+        query = query.filter(ChatMessageModel.recipient_id.is_(None))
+
+    messages = query.order_by(ChatMessageModel.id.asc()).limit(150).all()
     return jsonify([m.to_dict() for m in messages])
 
 
 @app.route('/api/chat', methods=['POST'])
 def send_chat_message():
     data = request.get_json() or {}
+    sender_role = (data.get('senderRole') or session.get('role') or 'ishchi').strip()
+    if sender_role == 'direktor':
+        return jsonify({'error': 'Direktor uchun Chat o‘chirilgan'}), 403
+
+    sender_id = data.get('senderId') or session.get('user_id')
+    sender_name = data.get('senderName', 'Xodim')
+    message_text = (data.get('message') or '').strip()
+    if not message_text and not data.get('attachmentUrl'):
+        return jsonify({'error': 'Xabar matni bo‘sh bo‘lmasligi kerak'}), 400
+
+    raw_recipient_id = data.get('recipientId')
+    recipient_id = None
+    recipient_name = None
+    recipient_role = None
+    if raw_recipient_id not in (None, '', 0, '0', 'all'):
+        try:
+            recipient_id = int(raw_recipient_id)
+            rec_user = User.query.get(recipient_id)
+            if rec_user:
+                if rec_user.role == 'direktor':
+                    return jsonify({'error': 'Direktorga chat orqali yozib bo‘lmaydi'}), 403
+                recipient_name = rec_user.full_name
+                recipient_role = rec_user.role
+            else:
+                recipient_name = data.get('recipientName')
+                recipient_role = data.get('recipientRole')
+        except (TypeError, ValueError):
+            recipient_id = None
+
     msg = ChatMessageModel(
-        sender_id=data.get('senderId') or session.get('user_id'),
-        sender_name=data.get('senderName', 'Xodim'),
-        sender_role=data.get('senderRole', 'ishchi'),
+        sender_id=int(sender_id) if sender_id else None,
+        sender_name=sender_name,
+        sender_role=sender_role,
         sender_branch=data.get('senderBranch', 'chortoq'),
-        message=data.get('message', ''),
+        recipient_id=recipient_id,
+        recipient_name=recipient_name,
+        recipient_role=recipient_role,
+        message=message_text,
         timestamp=datetime.now().strftime('%H:%M'),
-        is_announcement=data.get('isAnnouncement', False),
+        is_announcement=bool(data.get('isAnnouncement', False)),
         attachment_url=data.get('attachmentUrl'),
         attachment_type=data.get('attachmentType'),
         audio_duration=data.get('audioDuration')
     )
     db.session.add(msg)
     db.session.commit()
+
+    if recipient_id:
+        broadcast_push_notification(app, {
+            'title': f'💬 Shaxsiy xabar: {sender_name}',
+            'body': message_text or 'Yangi xabar',
+            'icon': '/pwa-192x192.png',
+            'url': '/chat',
+        }, user_id=recipient_id)
+    else:
+        broadcast_push_notification(app, {
+            'title': f'💬 Umumiy chat: {sender_name}',
+            'body': message_text or 'Yangi xabar',
+            'icon': '/pwa-192x192.png',
+            'url': '/chat',
+        }, exclude_roles=['direktor'])
+
     return jsonify({'success': True, 'message': msg.to_dict()})
 
 

@@ -263,6 +263,9 @@ class ChatMessageModel(db.Model):
     sender_name = db.Column(db.String(128), nullable=False)
     sender_role = db.Column(db.String(64), nullable=False)
     sender_branch = db.Column(db.String(64), nullable=True)
+    recipient_id = db.Column(db.Integer, nullable=True, index=True)
+    recipient_name = db.Column(db.String(128), nullable=True)
+    recipient_role = db.Column(db.String(64), nullable=True)
     message = db.Column(db.Text, nullable=False)
     timestamp = db.Column(db.String(32), nullable=False)
     is_announcement = db.Column(db.Boolean, default=False)
@@ -278,6 +281,9 @@ class ChatMessageModel(db.Model):
             'senderName': self.sender_name,
             'senderRole': self.sender_role,
             'senderBranch': self.sender_branch,
+            'recipientId': self.recipient_id,
+            'recipientName': self.recipient_name,
+            'recipientRole': self.recipient_role,
             'message': self.message,
             'timestamp': self.timestamp,
             'isAnnouncement': self.is_announcement,

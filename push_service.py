@@ -300,7 +300,7 @@ def send_web_push_notification(subscription_info, payload_dict):
 
 import uuid
 
-def broadcast_push_notification(app, payload_dict, role=None, user_id=None, channel='both'):
+def broadcast_push_notification(app, payload_dict, role=None, user_id=None, channel='both', exclude_roles=None):
     """
     Broadcast push notification to subscribers:
     - channel: 'both' (default), 'apk' (faqat Android FCM), 'pwa' (faqat Web Push)
@@ -328,6 +328,8 @@ def broadcast_push_notification(app, payload_dict, role=None, user_id=None, chan
                 web_query = web_query.filter_by(user_id=user_id)
             elif role:
                 web_query = web_query.filter((PushSubscriptionModel.role == role) | (PushSubscriptionModel.role == 'direktor'))
+            if exclude_roles:
+                web_query = web_query.filter(~PushSubscriptionModel.role.in_(exclude_roles))
 
             subscriptions = web_query.all()
             for sub in subscriptions:
@@ -364,6 +366,8 @@ def broadcast_push_notification(app, payload_dict, role=None, user_id=None, chan
                 fcm_query = fcm_query.filter_by(user_id=user_id)
             elif role:
                 fcm_query = fcm_query.filter((FCMDeviceTokenModel.role == role) | (FCMDeviceTokenModel.role == 'direktor'))
+            if exclude_roles:
+                fcm_query = fcm_query.filter(~FCMDeviceTokenModel.role.in_(exclude_roles))
 
             fcm_tokens = fcm_query.all()
             title = payload_dict.get('title', 'Uychi Parranda')

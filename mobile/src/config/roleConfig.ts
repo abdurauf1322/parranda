@@ -29,7 +29,7 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
     subtitle: 'Filiallar natijasi, audit va ishlarni 1–5 yulduz baholash',
     accentColor: COLORS.amber,
     dashboardMode: 'executive',
-    allowedTabs: ['Asosiy', 'Topshiriqlar', 'OmborVazn', 'Chat', 'Koproq'],
+    allowedTabs: ['Asosiy', 'Topshiriqlar', 'OmborVazn', 'Koproq'],
     canAssignTasks: true,
     canEvaluateTasks: true,
     canEditSchedule: false,
