@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -24,6 +24,7 @@ export const ChatScreen: React.FC = () => {
   const [selectedRecipient, setSelectedRecipient] = useState<User | null>(null);
   const [text, setText] = useState('');
   const [isAnnouncement, setIsAnnouncement] = useState(false);
+  const flatListRef = useRef<FlatList<ChatMessage>>(null);
 
   const isDirector = user?.role === 'direktor';
 
@@ -50,8 +51,39 @@ export const ChatScreen: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       loadChat();
+      const timer = setInterval(() => {
+        loadChat();
+      }, 5000);
+      return () => clearInterval(timer);
     }, [loadChat])
   );
+
+  // Telegram-style per-thread message filtering:
+  // - Hammaga (selectedRecipient === null): only broadcast messages (recipientId == null)
+  // - 1-on-1 (selectedRecipient !== null): only messages between user.id and selectedRecipient.id
+  const visibleMessages = useMemo(() => {
+    if (!selectedRecipient) {
+      return messages.filter((m) => !m.recipientId);
+    }
+    return messages.filter(
+      (m) =>
+        (m.senderId === user?.id && m.recipientId === selectedRecipient.id) ||
+        (m.senderId === selectedRecipient.id && m.recipientId === user?.id)
+    );
+  }, [messages, selectedRecipient, user?.id]);
+
+  // Count messages per thread for pills
+  const broadcastCount = useMemo(
+    () => messages.filter((m) => !m.recipientId).length,
+    [messages]
+  );
+
+  const getThreadCount = (empId: number) =>
+    messages.filter(
+      (m) =>
+        (m.senderId === user?.id && m.recipientId === empId) ||
+        (m.senderId === empId && m.recipientId === user?.id)
+    ).length;
 
   const handleSend = async () => {
     if (!text.trim() || !user || isDirector) return;
@@ -70,6 +102,7 @@ export const ChatScreen: React.FC = () => {
       });
       setIsAnnouncement(false);
       await loadChat();
+      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 120);
     } catch (e) {
       console.warn('Xabar yuborishda xatolik:', e);
     }
@@ -91,7 +124,7 @@ export const ChatScreen: React.FC = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}
     >
-      {/* Recipient Selector Bar: Hammaga (Umumiy) + 1-on-1 Employees */}
+      {/* Telegram-style Chat Thread Switcher */}
       <View style={styles.recipientBarWrap}>
         <ScrollView
           horizontal
@@ -104,12 +137,13 @@ export const ChatScreen: React.FC = () => {
           >
             <Users size={13} color={!selectedRecipient ? '#090E1A' : COLORS.primary} />
             <Text style={[styles.recPillText, !selectedRecipient && styles.recPillTextActive]}>
-              Hammaga (Umumiy)
+              Hammaga ({broadcastCount})
             </Text>
           </TouchableOpacity>
 
           {employees.map((emp) => {
             const active = selectedRecipient?.id === emp.id;
+            const count = getThreadCount(emp.id);
             return (
               <TouchableOpacity
                 key={emp.id}
@@ -119,6 +153,7 @@ export const ChatScreen: React.FC = () => {
                 <Lock size={12} color={active ? '#090E1A' : COLORS.purple} />
                 <Text style={[styles.recPillText, active && styles.recPillTextActive]}>
                   {emp.fullName} • {ROLE_LABELS[emp.role] || emp.role}
+                  {count > 0 ? ` (${count})` : ''}
                 </Text>
               </TouchableOpacity>
             );
@@ -126,19 +161,29 @@ export const ChatScreen: React.FC = () => {
         </ScrollView>
       </View>
 
+      {/* Active Thread Header */}
+      <View style={styles.threadHeader}>
+        <Text style={styles.threadHeaderText}>
+          {selectedRecipient
+            ? `🔒 ${selectedRecipient.fullName} (${ROLE_LABELS[selectedRecipient.role] || selectedRecipient.role}) bilan shaxsiy chat`
+            : '👥 Hammaga — Umumiy guruh chati'}
+        </Text>
+      </View>
+
       <FlatList
-        data={messages}
+        ref={flatListRef}
+        data={visibleMessages}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={[CONTAINER_MAX, { padding: 16, paddingBottom: 24 }]}
+        onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
         renderItem={({ item }) => {
           const mine = item.senderId ? item.senderId === user?.id : item.senderName === user?.fullName;
-          const isPrivate = !!item.recipientId;
           return (
             <View
               style={[
                 styles.msgBox,
                 mine ? styles.msgMine : styles.msgOther,
-                isPrivate && styles.msgPrivateBorder,
+                selectedRecipient && styles.msgPrivateBorder,
                 item.isAnnouncement && styles.msgAlert,
               ]}
             >
@@ -146,21 +191,6 @@ export const ChatScreen: React.FC = () => {
                 <Text style={styles.sender}>
                   {item.senderName} • {ROLE_LABELS[item.senderRole] || item.senderRole}
                 </Text>
-                {isPrivate ? (
-                  <View style={styles.privateTag}>
-                    <Lock size={10} color={COLORS.purple} />
-                    <Text style={styles.privateTagText}>
-                      {mine
-                        ? `Shaxsiy → ${item.recipientName || 'Xodim'}`
-                        : 'Shaxsiy xabar'}
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.groupTag}>
-                    <Users size={10} color={COLORS.primary} />
-                    <Text style={styles.groupTagText}>Hammaga</Text>
-                  </View>
-                )}
                 {item.isAnnouncement && (
                   <View style={styles.alertTag}>
                     <Megaphone size={10} color={COLORS.amber} />
@@ -173,17 +203,16 @@ export const ChatScreen: React.FC = () => {
             </View>
           );
         }}
-        ListEmptyComponent={<Text style={styles.empty}>Hozircha xabarlar yo‘q</Text>}
+        ListEmptyComponent={
+          <Text style={styles.empty}>
+            {selectedRecipient
+              ? `${selectedRecipient.fullName} bilan hali yozishmalar yo‘q`
+              : 'Hozircha umumiy chatda xabarlar yo‘q'}
+          </Text>
+        }
       />
 
       <View style={styles.inputOuter}>
-        <View style={styles.targetHintRow}>
-          <Text style={styles.targetHintText}>
-            {selectedRecipient
-              ? `🔒 Shaxsiy xabar: ${selectedRecipient.fullName} (${ROLE_LABELS[selectedRecipient.role] || selectedRecipient.role})`
-              : '👥 Hammaga (Umumiy xabar)'}
-          </Text>
-        </View>
         <View style={styles.inputBar}>
           <TouchableOpacity
             style={[styles.alertBtn, isAnnouncement && styles.alertBtnActive]}
@@ -195,7 +224,7 @@ export const ChatScreen: React.FC = () => {
             style={styles.input}
             placeholder={
               selectedRecipient
-                ? `${selectedRecipient.fullName} ga shaxsiy xabar...`
+                ? `${selectedRecipient.fullName} ga yozing...`
                 : isAnnouncement
                   ? 'Hammaga muhim e’lon yozing...'
                   : 'Hammaga xabar yozing...'
@@ -250,6 +279,20 @@ const styles = StyleSheet.create({
   recPillText: { color: COLORS.textMuted, fontSize: 12, fontWeight: '700' },
   recPillTextActive: { color: '#090E1A', fontWeight: '800' },
 
+  threadHeader: {
+    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    paddingVertical: 7,
+    paddingHorizontal: 16,
+  },
+  threadHeaderText: {
+    ...CONTAINER_MAX,
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
   msgBox: {
     maxWidth: '86%',
     padding: 13,
@@ -278,26 +321,6 @@ const styles = StyleSheet.create({
   },
   msgHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 5 },
   sender: { color: COLORS.sky, fontSize: 11, fontWeight: '700' },
-  privateTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: 'rgba(167, 139, 250, 0.16)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  privateTagText: { color: COLORS.purple, fontSize: 9, fontWeight: '800' },
-  groupTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: 'rgba(34, 197, 94, 0.14)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  groupTagText: { color: COLORS.primary, fontSize: 9, fontWeight: '800' },
   alertTag: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -315,16 +338,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
-  },
-  targetHintRow: {
-    ...CONTAINER_MAX,
-    paddingHorizontal: 14,
-    paddingTop: 7,
-  },
-  targetHintText: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: '700',
   },
   inputBar: {
     ...CONTAINER_MAX,

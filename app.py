@@ -574,21 +574,32 @@ def get_chat_messages():
         return jsonify({'error': 'Direktor uchun Chat o‘chirilgan'}), 403
 
     raw_user_id = request.args.get('userId') or session.get('user_id')
+    peer_id = request.args.get('peerId')
     query = ChatMessageModel.query
     if raw_user_id:
         try:
             uid = int(raw_user_id)
-            query = query.filter(
-                (ChatMessageModel.recipient_id.is_(None))
-                | (ChatMessageModel.sender_id == uid)
-                | (ChatMessageModel.recipient_id == uid)
-            )
+            if peer_id == 'all':
+                query = query.filter(ChatMessageModel.recipient_id.is_(None))
+            elif peer_id:
+                pid = int(peer_id)
+                query = query.filter(
+                    ((ChatMessageModel.sender_id == uid) & (ChatMessageModel.recipient_id == pid))
+                    | ((ChatMessageModel.sender_id == pid) & (ChatMessageModel.recipient_id == uid))
+                )
+            else:
+                query = query.filter(
+                    (ChatMessageModel.recipient_id.is_(None))
+                    | (ChatMessageModel.sender_id == uid)
+                    | (ChatMessageModel.recipient_id == uid)
+                )
         except (TypeError, ValueError):
             query = query.filter(ChatMessageModel.recipient_id.is_(None))
     else:
         query = query.filter(ChatMessageModel.recipient_id.is_(None))
 
-    messages = query.order_by(ChatMessageModel.id.asc()).limit(150).all()
+    messages = query.order_by(ChatMessageModel.id.desc()).limit(200).all()
+    messages.reverse()
     return jsonify([m.to_dict() for m in messages])
 
 
@@ -633,7 +644,7 @@ def send_chat_message():
         recipient_name=recipient_name,
         recipient_role=recipient_role,
         message=message_text,
-        timestamp=datetime.now().strftime('%H:%M'),
+        timestamp=datetime.now(timezone(timedelta(hours=5))).strftime('%H:%M'),
         is_announcement=bool(data.get('isAnnouncement', False)),
         attachment_url=data.get('attachmentUrl'),
         attachment_type=data.get('attachmentType'),
