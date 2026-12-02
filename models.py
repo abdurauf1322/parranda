@@ -446,3 +446,84 @@ class FCMDeviceTokenModel(db.Model):
             'lastUpdatedAt': self.last_updated_at.isoformat() if self.last_updated_at else None
         }
 
+
+class TuxumDispatchPlanModel(db.Model):
+    __tablename__ = 'tuxum_dispatch_plans'
+
+    id = db.Column(db.Integer, primary_key=True)
+    date = db.Column(db.String(16), nullable=False, unique=True, index=True)
+    target_fleyka = db.Column(db.Float, nullable=False, default=0.0)
+    assigned_by_name = db.Column(db.String(128), nullable=False)
+    notes = db.Column(db.String(256), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'date': self.date,
+            'targetFleyka': round(self.target_fleyka, 2),
+            'targetDona': round(self.target_fleyka * 30),
+            'assignedByName': self.assigned_by_name,
+            'notes': self.notes,
+        }
+
+
+class TuxumCoopRecordModel(db.Model):
+    __tablename__ = 'tuxum_coop_records'
+
+    id = db.Column(db.Integer, primary_key=True)
+    date = db.Column(db.String(16), nullable=False, index=True)
+    coop_name = db.Column(db.String(64), nullable=False)
+    yesterday_remaining_fleyka = db.Column(db.Float, default=0.0)
+    women_counted_fleyka = db.Column(db.Float, default=0.0)
+    dispatched_fleyka = db.Column(db.Float, default=0.0)
+    remaining_fleyka = db.Column(db.Float, default=0.0)
+    broken_fleyka = db.Column(db.Float, default=0.0)
+    calculated_total_fleyka = db.Column(db.Float, default=0.0)
+    diff_fleyka = db.Column(db.Float, default=0.0)
+    submitted_by_name = db.Column(db.String(128), nullable=False)
+    updated_at = db.Column(db.String(32), nullable=True)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'date': self.date,
+            'coopName': self.coop_name,
+            'yesterdayRemainingFleyka': round(self.yesterday_remaining_fleyka, 2),
+            'womenCountedFleyka': round(self.women_counted_fleyka, 2),
+            'dispatchedFleyka': round(self.dispatched_fleyka, 2),
+            'remainingFleyka': round(self.remaining_fleyka, 2),
+            'brokenFleyka': round(self.broken_fleyka, 2),
+            'calculatedTotalFleyka': round(self.calculated_total_fleyka, 2),
+            'diffFleyka': round(self.diff_fleyka, 2),
+            'diffDona': round(self.diff_fleyka * 30),
+            'submittedByName': self.submitted_by_name,
+            'updatedAt': self.updated_at,
+        }
+
+
+class TuxumWeightRecordModel(db.Model):
+    __tablename__ = 'tuxum_weight_records'
+
+    id = db.Column(db.Integer, primary_key=True)
+    date = db.Column(db.String(16), nullable=False, index=True)
+    coop_name = db.Column(db.String(64), nullable=False)
+    avg_egg_grams = db.Column(db.Float, nullable=False)
+    fleyka_kg = db.Column(db.Float, nullable=False)
+    photo_url = db.Column(db.Text, nullable=True)
+    measured_by_name = db.Column(db.String(128), nullable=False)
+    notes = db.Column(db.String(256), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'date': self.date,
+            'coopName': self.coop_name,
+            'avgEggGrams': round(self.avg_egg_grams, 1),
+            'fleykaKg': round(self.fleyka_kg, 2),
+            'photoUrl': self.photo_url,
+            'measuredByName': self.measured_by_name,
+            'notes': self.notes,
+        }
+

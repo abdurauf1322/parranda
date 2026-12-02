@@ -70,7 +70,27 @@ ROLE_DEFAULT_MILESTONES = {
         ("14:30", "14:27", "Tuxum saralash va qadoqlash xonasi sanitariyasi", "Nam tozalash"),
         ("17:00", "16:57", "Chiqindilarni olib chiqish va foto-hisobot", "Oldin/keyin suratlari"),
     ],
+    'tuxumchi': [
+        ("08:30", "08:27", "Ertalabki tuxum qoldig'i va fleyka rejasini tekshirish", "Sexlar bo'yicha hisob"),
+        ("12:00", "11:57", "Tushki fleyka qabul qilish va jo'natish nazorati", "1 fleyka = 30 dona"),
+        ("16:30", "16:27", "Sexlar bo'yicha yakuniy fleyka solishtirish (kalkulyator)", "Farqni tekshirish"),
+    ],
 }
+
+
+def ensure_tuxumchi_seeded():
+    """Ensures the 13th role (@tuxumchi) user exists in existing databases."""
+    if not User.query.filter_by(username='tuxumchi').first():
+        u = User(
+            username='tuxumchi',
+            full_name='Tursunova Malika',
+            role='tuxumchi',
+            phone='+998901234579',
+            branch_id='chortoq',
+        )
+        u.set_password('12345')
+        db.session.add(u)
+        db.session.commit()
 
 
 def ensure_role_milestones_seeded():
@@ -117,6 +137,7 @@ def seed_database(flask_app=None):
                 ("qorovul", "Aliyev Jasur", "qorovul", "+998901234576", "chortoq"),
                 ("oshpaz", "Xalilova Komila", "oshpaz", "+998901234577", "chortoq"),
                 ("tozalik", "Nematov Laziz", "tozalik", "+998901234578", "chortoq"),
+                ("tuxumchi", "Tursunova Malika", "tuxumchi", "+998901234579", "chortoq"),
             ]
 
             for uname, fname, role, phone, branch in initial_users:

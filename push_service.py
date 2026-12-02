@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from config import Config
-from models import db, PushSubscriptionModel, FCMDeviceTokenModel, SlesarMilestoneModel, Task
+from models import db, PushSubscriptionModel, FCMDeviceTokenModel, SlesarMilestoneModel, Task, TuxumWeightRecordModel
 
 logger = logging.getLogger('uychi_parranda_push')
 logger.setLevel(logging.INFO)
@@ -430,6 +430,25 @@ def check_scheduled_milestones_and_alerts(app):
             broadcast_push_notification(app, payload, role=target_role)
             m.status = 'ogohlantirildi'
             db.session.commit()
+
+        # 2-3 kunlik tuxum vazni o'lchash eslatmasi (@tuxumchi uchun har kuni 10:00 da tekshiriladi)
+        if now_str == '10:00':
+            latest_weight = TuxumWeightRecordModel.query.order_by(TuxumWeightRecordModel.created_at.desc()).first()
+            today_dt = datetime.now(uz_tz).date()
+            days_elapsed = 999
+            if latest_weight:
+                try:
+                    last_dt = datetime.strptime(latest_weight.date, '%Y-%m-%d').date()
+                    days_elapsed = max(0, (today_dt - last_dt).days)
+                except Exception:
+                    days_elapsed = 999
+            if days_elapsed >= 2:
+                broadcast_push_notification(app, {
+                    'title': '⚖️ Tuxum vaznini o‘lchash eslatmasi',
+                    'body': 'Tuxumni tortib vaznini o‘lchash vaqti keldi! (Oxirgi o‘lchovdan 2+ kun o‘tdi)',
+                    'icon': '/pwa-192x192.png',
+                    'url': '/'
+                }, role='tuxumchi')
 
 
 def init_scheduler(app):

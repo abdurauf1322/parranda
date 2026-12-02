@@ -1,7 +1,7 @@
 import { COLORS } from '../theme';
 
 export type TabKey = 'Asosiy' | 'Topshiriqlar' | 'OmborVazn' | 'Chat' | 'Koproq';
-export type DashboardMode = 'executive' | 'operations' | 'hr' | 'analytics' | 'checklist';
+export type DashboardMode = 'executive' | 'operations' | 'hr' | 'analytics' | 'checklist' | 'tuxum';
 
 export interface RoleConfig {
   role: string;
@@ -238,6 +238,24 @@ export const ROLE_CONFIGS: Record<string, RoleConfig> = {
     showDailyReportsInMore: false,
     defaultPhotoCategory: 'sanitariya',
     scheduleTitle: 'SANITARIYA GRAFIGI',
+  },
+  tuxumchi: {
+    role: 'tuxumchi',
+    title: 'Tuxumchi • Fleyka Hisoboti',
+    subtitle: '1 fleyka = 30 dona • Sexlar bo‘yicha hisob va vazn nazorati',
+    accentColor: COLORS.amber,
+    dashboardMode: 'tuxum',
+    allowedTabs: ['Asosiy', 'Topshiriqlar', 'Chat', 'Koproq'],
+    canAssignTasks: false,
+    canEvaluateTasks: false,
+    canEditSchedule: false,
+    showInventoryTab: false,
+    showWeightsTab: false,
+    showBranchesInMore: false,
+    showAttendanceRosterInMore: false,
+    showDailyReportsInMore: false,
+    defaultPhotoCategory: 'kunlik_hisobot',
+    scheduleTitle: 'TUXUM FLEYKA HISOBOTI',
   },
 };
 

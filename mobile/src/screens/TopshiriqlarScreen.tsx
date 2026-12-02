@@ -366,7 +366,7 @@ export const TopshiriqlarScreen: React.FC = () => {
             </View>
             <Text style={styles.label}>Kimga biriktiriladi:</Text>
             <View style={styles.rolesWrap}>
-              {['slesar', 'veterinar', 'elektrik', 'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik', 'ish_boshqaruvchi'].map((r) => (
+              {['slesar', 'tuxumchi', 'veterinar', 'elektrik', 'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik', 'ish_boshqaruvchi'].map((r) => (
                 <TouchableOpacity
                   key={r}
                   style={[styles.roleChip, role === r && styles.roleChipActive]}

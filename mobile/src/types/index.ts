@@ -130,6 +130,62 @@ export interface PersonalNote {
   createdAt: string;
 }
 
+export interface TuxumDispatchPlan {
+  id: number;
+  date: string;
+  targetFleyka: number;
+  targetDona: number;
+  assignedByName: string;
+  notes?: string | null;
+}
+
+export interface TuxumCoopRecord {
+  id: number;
+  date: string;
+  coopName: string;
+  yesterdayRemainingFleyka: number;
+  womenCountedFleyka: number;
+  dispatchedFleyka: number;
+  remainingFleyka: number;
+  brokenFleyka: number;
+  calculatedTotalFleyka: number;
+  diffFleyka: number;
+  diffDona: number;
+  submittedByName: string;
+  updatedAt?: string | null;
+}
+
+export interface TuxumWeightRecord {
+  id: number;
+  date: string;
+  coopName: string;
+  avgEggGrams: number;
+  fleykaKg: number;
+  photoUrl?: string | null;
+  measuredByName: string;
+  notes?: string | null;
+}
+
+export interface TuxumSummary {
+  date: string;
+  plan: TuxumDispatchPlan | null;
+  records: TuxumCoopRecord[];
+  yesterdayByCoop: Record<string, number>;
+  totals: {
+    yesterdayRemainingFleyka: number;
+    womenCountedFleyka: number;
+    dispatchedFleyka: number;
+    remainingFleyka: number;
+    brokenFleyka: number;
+    calculatedTotalFleyka: number;
+    diffFleyka: number;
+    diffDona: number;
+  };
+  weightHistory: TuxumWeightRecord[];
+  daysSinceLastWeight: number;
+  weightReminderDue: boolean;
+}
+
 export const ROLE_LABELS: Record<string, string> = {
   direktor: 'Direktor',
   kadrlar: 'Kadrlar',
@@ -138,6 +194,7 @@ export const ROLE_LABELS: Record<string, string> = {
   veterinar: 'Veterinar',
   elektrik: 'Elektrik',
   slesar: 'Slesar / Yem',
+  tuxumchi: 'Tuxumchi',
   haydovchi_tuxum: 'Haydovchi (Tuxum)',
   haydovchi_yem: 'Haydovchi (Yem)',
   qorovul: 'Qorovul',

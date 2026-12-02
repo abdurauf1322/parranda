@@ -4,7 +4,7 @@ Main Flask REST API Server
 """
 
 import os
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from flask import Flask, request, jsonify, session, send_from_directory
 from flask_cors import CORS
@@ -13,7 +13,8 @@ from models import (
     db, User, Branch, Attendance, Task, SlesarMilestoneModel,
     DailyFactoryReportModel, PhotoReportModel, ChatMessageModel,
     BranchInventoryItemModel, ChickenWeightRecordModel, PersonalNoteModel, AuditLogModel,
-    PushSubscriptionModel, FCMDeviceTokenModel
+    PushSubscriptionModel, FCMDeviceTokenModel,
+    TuxumDispatchPlanModel, TuxumCoopRecordModel, TuxumWeightRecordModel
 )
 from push_service import init_scheduler, broadcast_push_notification
 
@@ -45,11 +46,12 @@ with app.app_context():
             db.session.rollback()
             print(f"[DB MIGRATION INFO] {mig_err}")
 
-        from seed_data import seed_database, ensure_role_milestones_seeded
+        from seed_data import seed_database, ensure_role_milestones_seeded, ensure_tuxumchi_seeded
         if User.query.count() == 0:
             seed_database(app)
         else:
             ensure_role_milestones_seeded()
+            ensure_tuxumchi_seeded()
     except Exception as e:
         print(f"[DB WARNING] db.create_all() xatosi (baza ulanishi tekshirilishi kerak): {e}")
 
@@ -1102,6 +1104,241 @@ def api_ai_ask():
     except Exception as e:
         app.logger.error(f"AI ask error: {e}")
         return jsonify({'error': f'AI tahlilda xatolik: {e}'}), 500
+
+
+# -------------------------------------------------------------
+# TUXUMCHI (@tuxumchi) FLEYKA-BASED EGG OPERATIONS ROUTES
+# -------------------------------------------------------------
+
+def _uz_today_str():
+    uz_tz = timezone(timedelta(hours=5))
+    return datetime.now(uz_tz).strftime('%Y-%m-%d')
+
+
+@app.route('/api/tuxum/summary', methods=['GET'])
+def api_tuxum_summary():
+    target_date = (request.args.get('date') or _uz_today_str()).strip()
+    try:
+        dt = datetime.strptime(target_date, '%Y-%m-%d')
+    except ValueError:
+        target_date = _uz_today_str()
+        dt = datetime.strptime(target_date, '%Y-%m-%d')
+
+    yesterday_date = (dt - timedelta(days=1)).strftime('%Y-%m-%d')
+
+    plan = TuxumDispatchPlanModel.query.filter_by(date=target_date).first()
+    today_records = TuxumCoopRecordModel.query.filter_by(date=target_date).order_by(TuxumCoopRecordModel.coop_name.asc()).all()
+    yesterday_records = TuxumCoopRecordModel.query.filter_by(date=yesterday_date).all()
+    yesterday_by_coop = {r.coop_name: round(r.remaining_fleyka, 2) for r in yesterday_records}
+
+    # Totals across all coops for today
+    if today_records:
+        total_yesterday = round(sum(r.yesterday_remaining_fleyka for r in today_records), 2)
+    else:
+        total_yesterday = round(sum(yesterday_by_coop.values()), 2)
+
+    total_women = round(sum(r.women_counted_fleyka for r in today_records), 2)
+    total_dispatched = round(sum(r.dispatched_fleyka for r in today_records), 2)
+    total_remaining = round(sum(r.remaining_fleyka for r in today_records), 2)
+    total_broken = round(sum(r.broken_fleyka for r in today_records), 2)
+    total_calculated = round(sum(r.calculated_total_fleyka for r in today_records), 2)
+    total_diff = round(total_calculated - total_women, 2)
+    if abs(total_diff) < 0.01:
+        total_diff = 0.0
+
+    weight_history = TuxumWeightRecordModel.query.order_by(TuxumWeightRecordModel.created_at.desc()).limit(20).all()
+    days_since_last_weight = 999
+    if weight_history:
+        try:
+            last_dt = datetime.strptime(weight_history[0].date, '%Y-%m-%d').date()
+            today_dt = datetime.strptime(_uz_today_str(), '%Y-%m-%d').date()
+            days_since_last_weight = max(0, (today_dt - last_dt).days)
+        except Exception:
+            days_since_last_weight = 999
+
+    return jsonify({
+        'date': target_date,
+        'plan': plan.to_dict() if plan else None,
+        'records': [r.to_dict() for r in today_records],
+        'yesterdayByCoop': yesterday_by_coop,
+        'totals': {
+            'yesterdayRemainingFleyka': total_yesterday,
+            'womenCountedFleyka': total_women,
+            'dispatchedFleyka': total_dispatched,
+            'remainingFleyka': total_remaining,
+            'brokenFleyka': total_broken,
+            'calculatedTotalFleyka': total_calculated,
+            'diffFleyka': total_diff,
+            'diffDona': round(total_diff * 30),
+        },
+        'weightHistory': [w.to_dict() for w in weight_history],
+        'daysSinceLastWeight': days_since_last_weight,
+        'weightReminderDue': days_since_last_weight >= 2,
+    })
+
+
+@app.route('/api/tuxum/plan', methods=['POST'])
+def api_tuxum_plan():
+    data = request.get_json() or {}
+    try:
+        target_fleyka = float(data.get('targetFleyka', 0))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Fleyka miqdori noto‘g‘ri kiritildi'}), 400
+
+    if target_fleyka < 0:
+        return jsonify({'error': 'Fleyka miqdori manfiy bo‘lmasligi kerak'}), 400
+
+    target_date = (data.get('date') or _uz_today_str()).strip()
+    assigned_by = (data.get('assignedByName') or session.get('full_name') or 'Ish boshqaruvchi').strip()
+    notes = (data.get('notes') or '').strip() or None
+
+    plan = TuxumDispatchPlanModel.query.filter_by(date=target_date).first()
+    if plan:
+        plan.target_fleyka = round(target_fleyka, 2)
+        plan.assigned_by_name = assigned_by
+        plan.notes = notes
+    else:
+        plan = TuxumDispatchPlanModel(
+            date=target_date,
+            target_fleyka=round(target_fleyka, 2),
+            assigned_by_name=assigned_by,
+            notes=notes,
+        )
+        db.session.add(plan)
+
+    db.session.commit()
+
+    payload = {
+        'title': '🥚 Bugungi Tuxum Jo‘natish Rejasi',
+        'body': f'{assigned_by}: Bugun {round(target_fleyka, 2)} fleyka ({round(target_fleyka * 30)} dona) tuxum jo‘natilishi kerak.',
+        'icon': '/pwa-192x192.png',
+        'url': '/',
+    }
+    broadcast_push_notification(app, payload, role='tuxumchi')
+
+    return jsonify({'success': True, 'plan': plan.to_dict()}), 201
+
+
+@app.route('/api/tuxum/coop-record', methods=['POST'])
+def api_tuxum_coop_record():
+    data = request.get_json() or {}
+    coop_name = (data.get('coopName') or '').strip()
+    if not coop_name:
+        return jsonify({'error': 'Sex nomi kiritilishi shart (masalan: 1-sex)'}), 400
+
+    target_date = (data.get('date') or _uz_today_str()).strip()
+    submitted_by = (data.get('submittedByName') or session.get('full_name') or 'Tuxumchi').strip()
+
+    try:
+        yesterday_rem = float(data.get('yesterdayRemainingFleyka', 0) or 0)
+        women_counted = float(data.get('womenCountedFleyka', 0) or 0)
+        dispatched = float(data.get('dispatchedFleyka', 0) or 0)
+        remaining = float(data.get('remainingFleyka', 0) or 0)
+        broken = float(data.get('brokenFleyka', 0) or 0)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Fleyka qiymatlari raqam bo‘lishi kerak'}), 400
+
+    calculated_total = round(dispatched + remaining + broken, 2)
+    diff_fleyka = round(calculated_total - women_counted, 2)
+    if abs(diff_fleyka) < 0.01:
+        diff_fleyka = 0.0
+
+    uz_tz = timezone(timedelta(hours=5))
+    now_str = datetime.now(uz_tz).strftime('%H:%M')
+
+    rec = TuxumCoopRecordModel.query.filter_by(date=target_date, coop_name=coop_name).first()
+    if rec:
+        rec.yesterday_remaining_fleyka = round(yesterday_rem, 2)
+        rec.women_counted_fleyka = round(women_counted, 2)
+        rec.dispatched_fleyka = round(dispatched, 2)
+        rec.remaining_fleyka = round(remaining, 2)
+        rec.broken_fleyka = round(broken, 2)
+        rec.calculated_total_fleyka = calculated_total
+        rec.diff_fleyka = diff_fleyka
+        rec.submitted_by_name = submitted_by
+        rec.updated_at = now_str
+    else:
+        rec = TuxumCoopRecordModel(
+            date=target_date,
+            coop_name=coop_name,
+            yesterday_remaining_fleyka=round(yesterday_rem, 2),
+            women_counted_fleyka=round(women_counted, 2),
+            dispatched_fleyka=round(dispatched, 2),
+            remaining_fleyka=round(remaining, 2),
+            broken_fleyka=round(broken, 2),
+            calculated_total_fleyka=calculated_total,
+            diff_fleyka=diff_fleyka,
+            submitted_by_name=submitted_by,
+            updated_at=now_str,
+        )
+        db.session.add(rec)
+
+    db.session.commit()
+
+    if diff_fleyka == 0.0:
+        status_text = "TO‘G‘RI CHIQDI (0 fleyka farq)"
+    else:
+        sign = '+' if diff_fleyka > 0 else ''
+        status_text = f"FARQ BOR: {sign}{diff_fleyka} fleyka ({sign}{round(diff_fleyka * 30)} dona)"
+
+    payload = {
+        'title': f'🥚 {coop_name} Tuxum Hisoboti',
+        'body': f'{submitted_by}: Ayollar {women_counted} fl, Hisob {calculated_total} fl — {status_text}',
+        'icon': '/pwa-192x192.png',
+        'url': '/',
+    }
+    broadcast_push_notification(app, payload, role='ish_boshqaruvchi')
+    broadcast_push_notification(app, payload, role='direktor')
+
+    return jsonify({'success': True, 'record': rec.to_dict()}), 201
+
+
+@app.route('/api/tuxum/weight', methods=['POST'])
+def api_tuxum_weight():
+    data = request.get_json() or {}
+    coop_name = (data.get('coopName') or 'Umumiy').strip()
+    target_date = (data.get('date') or _uz_today_str()).strip()
+    measured_by = (data.get('measuredByName') or session.get('full_name') or 'Tuxumchi').strip()
+    photo_url = data.get('photoUrl') or None
+    notes = (data.get('notes') or '').strip() or None
+
+    avg_grams = data.get('avgEggGrams')
+    fleyka_kg = data.get('fleykaKg')
+
+    try:
+        if avg_grams is not None and str(avg_grams).strip() != '':
+            avg_grams_val = float(avg_grams)
+            fleyka_kg_val = float(fleyka_kg) if (fleyka_kg is not None and str(fleyka_kg).strip() != '') else round((avg_grams_val * 30.0) / 1000.0, 2)
+        elif fleyka_kg is not None and str(fleyka_kg).strip() != '':
+            fleyka_kg_val = float(fleyka_kg)
+            avg_grams_val = round((fleyka_kg_val * 1000.0) / 30.0, 1)
+        else:
+            return jsonify({'error': 'Tuxum vaznini (g/dona yoki kg/fleyka) kiriting'}), 400
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Vazn qiymati noto‘g‘ri'}), 400
+
+    rec = TuxumWeightRecordModel(
+        date=target_date,
+        coop_name=coop_name,
+        avg_egg_grams=round(avg_grams_val, 1),
+        fleyka_kg=round(fleyka_kg_val, 2),
+        photo_url=photo_url,
+        measured_by_name=measured_by,
+        notes=notes,
+    )
+    db.session.add(rec)
+    db.session.commit()
+
+    payload = {
+        'title': f'⚖️ Tuxum Vazni ({coop_name})',
+        'body': f'{measured_by}: 1 dona = {rec.avg_egg_grams} g | 1 fleyka = {rec.fleyka_kg} kg',
+        'icon': '/pwa-192x192.png',
+        'url': '/',
+    }
+    broadcast_push_notification(app, payload, role='ish_boshqaruvchi')
+    broadcast_push_notification(app, payload, role='direktor')
+
+    return jsonify({'success': True, 'weight': rec.to_dict()}), 201
 
 
 @app.route('/api/health')

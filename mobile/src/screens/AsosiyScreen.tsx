@@ -33,6 +33,7 @@ import {
 } from 'lucide-react-native';
 import { api } from '../services/api';
 import { VoiceReportModal } from '../components/VoiceReportModal';
+import { TuxumchiScreen } from './TuxumchiScreen';
 import {
   scheduleLocalMilestoneNotifications,
   sendLocalTestNotification,
@@ -444,6 +445,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               </View>
             ))}
           </View>
+          <TuxumchiScreen onRefreshParent={loadData} />
         </View>
       )}
 
@@ -467,6 +469,14 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               <Text style={styles.kpiLabel}>Kam Qolgan Ombor</Text>
             </View>
           </View>
+          <TuxumchiScreen onRefreshParent={loadData} />
+        </View>
+      )}
+
+      {/* MODE 1C: TUXUMCHI (Fleyka-based Egg Operations) */}
+      {rc.dashboardMode === 'tuxum' && (
+        <View style={{ marginBottom: 18 }}>
+          <TuxumchiScreen onRefreshParent={loadData} />
         </View>
       )}
 
