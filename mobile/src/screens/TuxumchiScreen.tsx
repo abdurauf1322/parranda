@@ -69,7 +69,6 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
   const [dispatched, setDispatched] = useState('');
   const [remaining, setRemaining] = useState('');
   const [broken, setBroken] = useState('');
-  const [brokenDonaHelper, setBrokenDonaHelper] = useState('');
 
   // Manager dispatch plan modal
   const [planModal, setPlanModal] = useState(false);
@@ -77,10 +76,11 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
   const [planNotesInput, setPlanNotesInput] = useState('');
   const [savingPlan, setSavingPlan] = useState(false);
 
-  // Weight tracker
+  // Weight tracker (10 fleyka birga o'lchanadi + katta tuxumlar alohida)
   const [weightCoop, setWeightCoop] = useState('1-sex');
-  const [avgGrams, setAvgGrams] = useState('');
-  const [fleykaKg, setFleykaKg] = useState('');
+  const [eggType, setEggType] = useState<'oddiy' | 'katta'>('oddiy');
+  const [batchFleykaCount, setBatchFleykaCount] = useState('10');
+  const [batchKg, setBatchKg] = useState('');
   const [weightNotes, setWeightNotes] = useState('');
   const [weightPhoto, setWeightPhoto] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -124,7 +124,6 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
       setRemaining('');
       setBroken('0');
     }
-    setBrokenDonaHelper('');
   }, [selectedCoop, summary]);
 
   // Live coop reconciliation calculation
@@ -136,14 +135,6 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
   const diffFleyka = round2(calculatedTotal - womenVal);
   const isBalanced = Math.abs(diffFleyka) < 0.01;
   const diffDona = toDona(diffFleyka);
-
-  const applyBrokenDonaHelper = (donaText: string) => {
-    setBrokenDonaHelper(donaText);
-    const donaNum = parseNum(donaText);
-    if (donaNum > 0) {
-      setBroken(String(round2(donaNum / 30)));
-    }
-  };
 
   const handleSavePlan = async () => {
     const val = parseNum(planTargetInput);
@@ -194,43 +185,29 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
     }
   };
 
-  const handleGramsChange = (val: string) => {
-    setAvgGrams(val);
-    const g = parseNum(val);
-    if (g > 0) {
-      setFleykaKg(String(round2((g * 30) / 1000)));
-    } else {
-      setFleykaKg('');
-    }
-  };
-
-  const handleFleykaKgChange = (val: string) => {
-    setFleykaKg(val);
-    const kg = parseNum(val);
-    if (kg > 0) {
-      setAvgGrams(String(Math.round(((kg * 1000) / 30) * 10) / 10));
-    } else {
-      setAvgGrams('');
-    }
-  };
+  const batchKgVal = parseNum(batchKg);
+  const batchCountVal = parseNum(batchFleykaCount) > 0 ? parseNum(batchFleykaCount) : 10;
+  const computedOneFleykaKg = batchKgVal > 0 ? round2(batchKgVal / batchCountVal) : 0;
+  const computedOneEggGrams =
+    batchKgVal > 0 ? Math.round(((batchKgVal * 1000) / (batchCountVal * 30)) * 10) / 10 : 0;
 
   const handleSaveWeight = async () => {
-    if (parseNum(avgGrams) <= 0 && parseNum(fleykaKg) <= 0) {
-      Alert.alert('Diqqat', '1 dona gramm yoki 1 fleyka kg vaznini kiriting');
+    if (batchKgVal <= 0) {
+      Alert.alert('Diqqat', 'Tarozi og‘irligini (kg) kiriting');
       return;
     }
     setSavingWeight(true);
     try {
       await api.post('/api/tuxum/weight', {
         coopName: weightCoop,
-        avgEggGrams: parseNum(avgGrams) || undefined,
-        fleykaKg: parseNum(fleykaKg) || undefined,
+        eggType,
+        batchFleykaCount: batchCountVal,
+        batchKg: batchKgVal,
         photoUrl: weightPhoto || undefined,
         measuredByName: user?.fullName || 'Tuxumchi',
         notes: weightNotes.trim() || undefined,
       });
-      setAvgGrams('');
-      setFleykaKg('');
+      setBatchKg('');
       setWeightNotes('');
       setWeightPhoto(null);
       await loadSummary();
@@ -464,31 +441,17 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
             </View>
           </View>
 
-          <View style={styles.inputRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.inputLabel}>Singan tuxum (fleyka)</Text>
-              <TextInput
-                style={styles.input}
-                keyboardType="decimal-pad"
-                value={broken}
-                onChangeText={setBroken}
-                placeholder="0"
-                placeholderTextColor={COLORS.textDim}
-              />
-              <Text style={styles.donaHint}>= {toDona(brokenVal).toLocaleString()} dona</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.inputLabel}>Yoki donada kiriting (÷30)</Text>
-              <TextInput
-                style={styles.input}
-                keyboardType="number-pad"
-                value={brokenDonaHelper}
-                onChangeText={applyBrokenDonaHelper}
-                placeholder="Masalan: 15 dona"
-                placeholderTextColor={COLORS.textDim}
-              />
-              <Text style={styles.donaHint}>Avto fleykaga o‘tkazadi</Text>
-            </View>
+          <View>
+            <Text style={styles.inputLabel}>Singan tuxum (fleyka)</Text>
+            <TextInput
+              style={styles.input}
+              keyboardType="decimal-pad"
+              value={broken}
+              onChangeText={setBroken}
+              placeholder="0"
+              placeholderTextColor={COLORS.textDim}
+            />
+            <Text style={styles.donaHint}>= {toDona(brokenVal).toLocaleString()} dona</Text>
           </View>
 
           {/* Auto Formula Display */}
@@ -566,30 +529,66 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
           ))}
         </View>
 
+        {/* Oddiy (10 fleyka) vs Katta tuxumlar (alohida) */}
+        <View style={styles.coopTabsRow}>
+          <TouchableOpacity
+            style={[styles.miniChip, eggType === 'oddiy' && styles.miniChipActive]}
+            onPress={() => {
+              setEggType('oddiy');
+              setBatchFleykaCount('10');
+            }}
+          >
+            <Text style={[styles.miniChipText, eggType === 'oddiy' && { color: '#090E1A' }]}>
+              Oddiy (10 fleyka birga)
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.miniChip, eggType === 'katta' && styles.miniChipActive]}
+            onPress={() => setEggType('katta')}
+          >
+            <Text style={[styles.miniChipText, eggType === 'katta' && { color: '#090E1A' }]}>
+              Katta tuxumlar (alohida)
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.inputRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.inputLabel}>1 dona tuxum (gramm)</Text>
+            <Text style={styles.inputLabel}>
+              {eggType === 'katta' ? 'Katta tuxumlar (kg)' : '10 fleyka og‘irligi (kg)'}
+            </Text>
             <TextInput
               style={styles.input}
               keyboardType="decimal-pad"
-              value={avgGrams}
-              onChangeText={handleGramsChange}
-              placeholder="Masalan: 62"
+              value={batchKg}
+              onChangeText={setBatchKg}
+              placeholder="Masalan: 18.6"
               placeholderTextColor={COLORS.textDim}
             />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.inputLabel}>1 fleyka (kg)</Text>
+          <View style={{ width: 110 }}>
+            <Text style={styles.inputLabel}>Fleyka soni</Text>
             <TextInput
               style={styles.input}
               keyboardType="decimal-pad"
-              value={fleykaKg}
-              onChangeText={handleFleykaKgChange}
-              placeholder="Masalan: 1.86"
+              value={batchFleykaCount}
+              onChangeText={setBatchFleykaCount}
+              placeholder="10"
               placeholderTextColor={COLORS.textDim}
             />
           </View>
         </View>
+
+        {batchKgVal > 0 && (
+          <View style={[styles.formulaBox, { marginTop: 8 }]}>
+            <Text style={styles.formulaLabel}>
+              Avtomatik hisob ({batchCountVal} fleyka = {toDona(batchCountVal).toLocaleString()} dona):
+            </Text>
+            <Text style={styles.formulaVal}>
+              1 fleyka = {computedOneFleykaKg} kg • 1 dona = {computedOneEggGrams} g
+            </Text>
+          </View>
+        )}
 
         <TextInput
           style={[styles.input, { marginTop: 8 }]}
@@ -636,10 +635,11 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
               <View key={w.id} style={styles.historyRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.historyMain}>
-                    {w.coopName} • {w.avgEggGrams} g/dona ({w.fleykaKg} kg/fleyka)
+                    {w.coopName} • {w.eggType === 'katta' ? 'Katta tuxumlar' : 'Oddiy'} (
+                    {w.batchFleykaCount ?? 10} fl = {w.batchKg ?? round2(w.fleykaKg * 10)} kg)
                   </Text>
                   <Text style={styles.historySub}>
-                    {w.date} • {w.measuredByName}
+                    1 fl = {w.fleykaKg} kg • 1 dona = {w.avgEggGrams} g • {w.date} • {w.measuredByName}
                     {w.notes ? ` • ${w.notes}` : ''}
                   </Text>
                 </View>

@@ -508,6 +508,9 @@ class TuxumWeightRecordModel(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     date = db.Column(db.String(16), nullable=False, index=True)
     coop_name = db.Column(db.String(64), nullable=False)
+    egg_type = db.Column(db.String(32), default='oddiy')
+    batch_fleyka_count = db.Column(db.Float, default=10.0)
+    batch_kg = db.Column(db.Float, nullable=True)
     avg_egg_grams = db.Column(db.Float, nullable=False)
     fleyka_kg = db.Column(db.Float, nullable=False)
     photo_url = db.Column(db.Text, nullable=True)
@@ -516,10 +519,15 @@ class TuxumWeightRecordModel(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     def to_dict(self):
+        b_count = self.batch_fleyka_count if self.batch_fleyka_count else 10.0
+        b_kg = self.batch_kg if self.batch_kg is not None else round(self.fleyka_kg * b_count, 2)
         return {
             'id': self.id,
             'date': self.date,
             'coopName': self.coop_name,
+            'eggType': self.egg_type or 'oddiy',
+            'batchFleykaCount': round(b_count, 2),
+            'batchKg': round(b_kg, 2),
             'avgEggGrams': round(self.avg_egg_grams, 1),
             'fleykaKg': round(self.fleyka_kg, 2),
             'photoUrl': self.photo_url,

@@ -159,6 +159,9 @@ export interface TuxumWeightRecord {
   id: number;
   date: string;
   coopName: string;
+  eggType?: 'oddiy' | 'katta' | string;
+  batchFleykaCount?: number;
+  batchKg?: number;
   avgEggGrams: number;
   fleykaKg: number;
   photoUrl?: string | null;

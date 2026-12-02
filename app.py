@@ -42,6 +42,17 @@ with app.app_context():
             if db.engine.dialect.name == 'postgresql':
                 db.session.execute(text("ALTER TABLE photo_reports ALTER COLUMN timestamp TYPE VARCHAR(32)"))
                 db.session.commit()
+            if insp.has_table('tuxum_weight_records'):
+                tw_cols = [c['name'] for c in insp.get_columns('tuxum_weight_records')]
+                if 'egg_type' not in tw_cols:
+                    db.session.execute(text("ALTER TABLE tuxum_weight_records ADD COLUMN egg_type VARCHAR(32) DEFAULT 'oddiy'"))
+                    db.session.commit()
+                if 'batch_fleyka_count' not in tw_cols:
+                    db.session.execute(text("ALTER TABLE tuxum_weight_records ADD COLUMN batch_fleyka_count FLOAT DEFAULT 10.0"))
+                    db.session.commit()
+                if 'batch_kg' not in tw_cols:
+                    db.session.execute(text("ALTER TABLE tuxum_weight_records ADD COLUMN batch_kg FLOAT"))
+                    db.session.commit()
         except Exception as mig_err:
             db.session.rollback()
             print(f"[DB MIGRATION INFO] {mig_err}")
@@ -1297,29 +1308,45 @@ def api_tuxum_coop_record():
 def api_tuxum_weight():
     data = request.get_json() or {}
     coop_name = (data.get('coopName') or 'Umumiy').strip()
+    egg_type = (data.get('eggType') or 'oddiy').strip()
     target_date = (data.get('date') or _uz_today_str()).strip()
     measured_by = (data.get('measuredByName') or session.get('full_name') or 'Tuxumchi').strip()
     photo_url = data.get('photoUrl') or None
     notes = (data.get('notes') or '').strip() or None
 
+    batch_kg = data.get('batchKg')
+    batch_fleyka_count = data.get('batchFleykaCount', 10)
     avg_grams = data.get('avgEggGrams')
     fleyka_kg = data.get('fleykaKg')
 
     try:
-        if avg_grams is not None and str(avg_grams).strip() != '':
-            avg_grams_val = float(avg_grams)
-            fleyka_kg_val = float(fleyka_kg) if (fleyka_kg is not None and str(fleyka_kg).strip() != '') else round((avg_grams_val * 30.0) / 1000.0, 2)
+        fleyka_count_val = float(batch_fleyka_count) if (batch_fleyka_count is not None and str(batch_fleyka_count).strip() != '') else 10.0
+        if fleyka_count_val <= 0:
+            fleyka_count_val = 10.0
+
+        if batch_kg is not None and str(batch_kg).strip() != '':
+            batch_kg_val = float(batch_kg)
+            fleyka_kg_val = round(batch_kg_val / fleyka_count_val, 2)
+            avg_grams_val = round((batch_kg_val * 1000.0) / (fleyka_count_val * 30.0), 1)
         elif fleyka_kg is not None and str(fleyka_kg).strip() != '':
             fleyka_kg_val = float(fleyka_kg)
+            batch_kg_val = round(fleyka_kg_val * fleyka_count_val, 2)
             avg_grams_val = round((fleyka_kg_val * 1000.0) / 30.0, 1)
+        elif avg_grams is not None and str(avg_grams).strip() != '':
+            avg_grams_val = float(avg_grams)
+            fleyka_kg_val = round((avg_grams_val * 30.0) / 1000.0, 2)
+            batch_kg_val = round(fleyka_kg_val * fleyka_count_val, 2)
         else:
-            return jsonify({'error': 'Tuxum vaznini (g/dona yoki kg/fleyka) kiriting'}), 400
+            return jsonify({'error': 'Tarozi og‘irligini (kg) kiriting'}), 400
     except (TypeError, ValueError):
         return jsonify({'error': 'Vazn qiymati noto‘g‘ri'}), 400
 
     rec = TuxumWeightRecordModel(
         date=target_date,
         coop_name=coop_name,
+        egg_type=egg_type,
+        batch_fleyka_count=round(fleyka_count_val, 2),
+        batch_kg=round(batch_kg_val, 2),
         avg_egg_grams=round(avg_grams_val, 1),
         fleyka_kg=round(fleyka_kg_val, 2),
         photo_url=photo_url,
@@ -1329,9 +1356,10 @@ def api_tuxum_weight():
     db.session.add(rec)
     db.session.commit()
 
+    type_label = 'Katta tuxumlar (alohida)' if egg_type == 'katta' else f'Oddiy ({round(fleyka_count_val, 2)} fleyka)'
     payload = {
-        'title': f'⚖️ Tuxum Vazni ({coop_name})',
-        'body': f'{measured_by}: 1 dona = {rec.avg_egg_grams} g | 1 fleyka = {rec.fleyka_kg} kg',
+        'title': f'⚖️ Tuxum Vazni ({coop_name} • {type_label})',
+        'body': f'{measured_by}: {rec.batch_kg} kg ({rec.batch_fleyka_count} fl) | 1 fl = {rec.fleyka_kg} kg | 1 dona = {rec.avg_egg_grams} g',
         'icon': '/pwa-192x192.png',
         'url': '/',
     }
