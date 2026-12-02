@@ -344,9 +344,24 @@ export const OmborVaznScreen: React.FC = () => {
                 <Text style={styles.sub}>
                   Yosh: {item.birdAgeDays} kun • Me’yor: {item.targetWeightGrams} g ({diff >= 0 ? `+${diff}g` : `${diff}g`})
                 </Text>
-                <Text style={[styles.sub, { color: COLORS.textDim }]}>
-                  {item.measuredBy} • {item.measuredDate}
-                </Text>
+                <View style={styles.cardActions}>
+                  <Text style={[styles.sub, { color: COLORS.textDim }]}>
+                    {item.measuredBy} • {item.measuredDate}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.delBtn}
+                    onPress={async () => {
+                      try {
+                        await api.delete(`/api/weights/${item.id}`);
+                        await loadData();
+                      } catch {
+                        Alert.alert('Xatolik', 'Vazn yozuvini o‘chirib bo‘lmadi');
+                      }
+                    }}
+                  >
+                    <Trash2 size={14} color={COLORS.danger} />
+                  </TouchableOpacity>
+                </View>
               </View>
             );
           }}

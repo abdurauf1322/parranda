@@ -409,6 +409,36 @@ def evaluate_task(tid):
     return jsonify({'success': True, 'task': task.to_dict()})
 
 
+@app.route('/api/tasks/<int:tid>', methods=['PUT'])
+def update_task(tid):
+    data = request.get_json() or {}
+    task = Task.query.get(tid)
+    if not task:
+        return jsonify({'error': 'Vazifa topilmadi'}), 404
+    for field, key in [
+        ('title', 'title'),
+        ('description', 'description'),
+        ('building', 'building'),
+        ('due_time', 'dueTime'),
+        ('assigned_to_role', 'assignedToRole'),
+        ('assigned_to_name', 'assignedToName'),
+    ]:
+        if key in data:
+            setattr(task, field, data[key])
+    db.session.commit()
+    return jsonify({'success': True, 'task': task.to_dict()})
+
+
+@app.route('/api/tasks/<int:tid>', methods=['DELETE'])
+def delete_task(tid):
+    task = Task.query.get(tid)
+    if not task:
+        return jsonify({'error': 'Vazifa topilmadi'}), 404
+    db.session.delete(task)
+    db.session.commit()
+    return jsonify({'success': True})
+
+
 # -------------------------------------------------------------
 # 6. INVENTORY & WAREHOUSE (OMBOR VA ZAXIRA)
 # -------------------------------------------------------------

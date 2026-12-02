@@ -10,9 +10,10 @@ import {
   Modal,
   TextInput,
   Alert,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Plus, CheckCircle2, Clock, Star } from 'lucide-react-native';
+import { Plus, CheckCircle2, Clock, Star, Edit2, Trash2 } from 'lucide-react-native';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { getRoleConfig } from '../config/roleConfig';
@@ -36,6 +37,8 @@ export const TopshiriqlarScreen: React.FC = () => {
   const [evalTask, setEvalTask] = useState<TaskItem | null>(null);
   const [score, setScore] = useState(5);
   const [evalNote, setEvalNote] = useState('');
+
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
 
   const loadTasks = async () => {
     try {
@@ -87,9 +90,49 @@ export const TopshiriqlarScreen: React.FC = () => {
       setTitle('');
       setDesc('');
       setModalOpen(false);
+      setEditingTask(null);
       await loadTasks();
     } catch {
       Alert.alert('Xatolik', 'Topshiriq yaratishda xatolik');
+    }
+  };
+
+  const handleUpdateTask = async () => {
+    if (!editingTask || !title.trim()) return;
+    try {
+      await api.put(`/api/tasks/${editingTask.id}`, {
+        title: title.trim(),
+        description: desc.trim(),
+        assignedToRole: role,
+        assignedToName: ROLE_LABELS[role] || role,
+        building: building.trim() || '1-Bino',
+        dueTime: dueTime.trim() || '12:00',
+      });
+      setEditingTask(null);
+      setTitle('');
+      setDesc('');
+      await loadTasks();
+    } catch {
+      Alert.alert('Xatolik', 'Topshiriqni tahrirlab bo‘lmadi');
+    }
+  };
+
+  const handleDeleteTask = async (id: number | string) => {
+    const go = async () => {
+      try {
+        await api.delete(`/api/tasks/${id}`);
+        await loadTasks();
+      } catch {
+        Alert.alert('Xatolik', 'Topshiriqni o‘chirib bo‘lmadi');
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm('Ushbu topshiriqni o‘chirmoqchimisiz?')) go();
+    } else {
+      Alert.alert('O‘chirish', 'Ushbu topshiriqni o‘chirmoqchimisiz?', [
+        { text: 'Bekor', style: 'cancel' },
+        { text: 'O‘chirish', style: 'destructive', onPress: go },
+      ]);
     }
   };
 
@@ -257,17 +300,39 @@ export const TopshiriqlarScreen: React.FC = () => {
                   <Text style={styles.evalBtnText}>Baholash (1–5 yulduz)</Text>
                 </TouchableOpacity>
               )}
+
+              {rc.canAssignTasks && (
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+                  <TouchableOpacity
+                    style={styles.smallEditBtn}
+                    onPress={() => {
+                      setEditingTask(item);
+                      setTitle(item.title);
+                      setDesc(item.description || '');
+                      setBuilding(item.building || '1-Bino');
+                      setDueTime(item.dueTime || '12:00');
+                      setRole(item.assignedToRole || 'slesar');
+                    }}
+                  >
+                    <Edit2 size={12} color={COLORS.textMuted} />
+                    <Text style={{ color: COLORS.textMuted, fontSize: 11, fontWeight: '600' }}>Tahrirlash</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => handleDeleteTask(item.id)} style={{ padding: 6 }}>
+                    <Trash2 size={14} color={COLORS.danger} />
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           );
         }}
         ListEmptyComponent={<Text style={styles.empty}>Topshiriqlar topilmadi</Text>}
       />
 
-      {/* Create Task Modal */}
-      <Modal visible={modalOpen} transparent animationType="slide">
+      {/* Create / Edit Task Modal */}
+      <Modal visible={modalOpen || !!editingTask} transparent animationType="slide">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Yangi Topshiriq</Text>
+            <Text style={styles.modalTitle}>{editingTask ? 'Topshiriqni Tahrirlash' : 'Yangi Topshiriq'}</Text>
             <TextInput
               style={styles.input}
               placeholder="Topshiriq sarlavhasi"
@@ -314,11 +379,17 @@ export const TopshiriqlarScreen: React.FC = () => {
               ))}
             </View>
             <View style={styles.modalBtns}>
-              <TouchableOpacity style={styles.cancelBtn} onPress={() => setModalOpen(false)}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => {
+                  setModalOpen(false);
+                  setEditingTask(null);
+                }}
+              >
                 <Text style={{ color: COLORS.textMuted, fontWeight: '600' }}>Bekor</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.saveBtn} onPress={handleCreate}>
-                <Text style={{ color: '#090E1A', fontWeight: '800' }}>Yaratish</Text>
+              <TouchableOpacity style={styles.saveBtn} onPress={editingTask ? handleUpdateTask : handleCreate}>
+                <Text style={{ color: '#090E1A', fontWeight: '800' }}>{editingTask ? 'Saqlash' : 'Yaratish'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -398,6 +469,7 @@ const styles = StyleSheet.create({
   doneBtnText: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
   evalBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.amberSoft, borderWidth: 1, borderColor: COLORS.amber, borderRadius: 10, paddingVertical: 9, marginTop: 4 },
   evalBtnText: { color: COLORS.amber, fontWeight: '700', fontSize: 12 },
+  smallEditBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.borderStrong, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8 },
   empty: { color: COLORS.textDim, textAlign: 'center', marginTop: 40 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 20 },
   modalCard: { ...CONTAINER_MAX, maxWidth: 460, backgroundColor: COLORS.surface, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: COLORS.borderStrong },
