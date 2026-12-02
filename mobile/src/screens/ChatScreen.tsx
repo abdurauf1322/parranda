@@ -3,15 +3,15 @@ import {
   View,
   Text,
   FlatList,
-  ScrollView,
   TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
+  Modal,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Send, Megaphone, Users, Lock } from 'lucide-react-native';
+import { Send, Megaphone, Users, Lock, ChevronDown, Check, X } from 'lucide-react-native';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ChatMessage, User, ROLE_LABELS } from '../types';
@@ -22,6 +22,7 @@ export const ChatScreen: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [employees, setEmployees] = useState<User[]>([]);
   const [selectedRecipient, setSelectedRecipient] = useState<User | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [text, setText] = useState('');
   const [isAnnouncement, setIsAnnouncement] = useState(false);
   const flatListRef = useRef<FlatList<ChatMessage>>(null);
@@ -72,7 +73,6 @@ export const ChatScreen: React.FC = () => {
     );
   }, [messages, selectedRecipient, user?.id]);
 
-  // Count messages per thread for pills
   const broadcastCount = useMemo(
     () => messages.filter((m) => !m.recipientId).length,
     [messages]
@@ -84,6 +84,12 @@ export const ChatScreen: React.FC = () => {
         (m.senderId === user?.id && m.recipientId === empId) ||
         (m.senderId === empId && m.recipientId === user?.id)
     ).length;
+
+  const handleSelectRecipient = (emp: User | null) => {
+    setSelectedRecipient(emp);
+    setPickerOpen(false);
+    setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 80);
+  };
 
   const handleSend = async () => {
     if (!text.trim() || !user || isDirector) return;
@@ -124,52 +130,36 @@ export const ChatScreen: React.FC = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}
     >
-      {/* Telegram-style Chat Thread Switcher */}
-      <View style={styles.recipientBarWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[CONTAINER_MAX, styles.recipientBar]}
-        >
+      {/* Collapsible Recipient Picker Button (yopiq holda turadi, bosilganda ro'yxat ochiladi) */}
+      <View style={styles.selectorBarWrap}>
+        <View style={[CONTAINER_MAX, styles.selectorBarInner]}>
           <TouchableOpacity
-            style={[styles.recPill, !selectedRecipient && styles.recPillAllActive]}
-            onPress={() => setSelectedRecipient(null)}
+            style={styles.selectorBtn}
+            onPress={() => setPickerOpen(true)}
+            activeOpacity={0.8}
           >
-            <Users size={13} color={!selectedRecipient ? '#090E1A' : COLORS.primary} />
-            <Text style={[styles.recPillText, !selectedRecipient && styles.recPillTextActive]}>
-              Hammaga ({broadcastCount})
-            </Text>
+            {selectedRecipient ? (
+              <Lock size={15} color={COLORS.purple} />
+            ) : (
+              <Users size={15} color={COLORS.primary} />
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.selectorLabel}>Kimga yozish:</Text>
+              <Text style={styles.selectorValue} numberOfLines={1}>
+                {selectedRecipient
+                  ? `${selectedRecipient.fullName} • ${ROLE_LABELS[selectedRecipient.role] || selectedRecipient.role}`
+                  : 'Hammaga (Umumiy chat)'}
+              </Text>
+            </View>
+            <View style={styles.selectorRight}>
+              <Text style={styles.selectorActionText}>Tanlash</Text>
+              <ChevronDown size={16} color={COLORS.textMuted} />
+            </View>
           </TouchableOpacity>
-
-          {employees.map((emp) => {
-            const active = selectedRecipient?.id === emp.id;
-            const count = getThreadCount(emp.id);
-            return (
-              <TouchableOpacity
-                key={emp.id}
-                style={[styles.recPill, active && styles.recPillPrivActive]}
-                onPress={() => setSelectedRecipient(emp)}
-              >
-                <Lock size={12} color={active ? '#090E1A' : COLORS.purple} />
-                <Text style={[styles.recPillText, active && styles.recPillTextActive]}>
-                  {emp.fullName} • {ROLE_LABELS[emp.role] || emp.role}
-                  {count > 0 ? ` (${count})` : ''}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        </View>
       </View>
 
-      {/* Active Thread Header */}
-      <View style={styles.threadHeader}>
-        <Text style={styles.threadHeaderText}>
-          {selectedRecipient
-            ? `🔒 ${selectedRecipient.fullName} (${ROLE_LABELS[selectedRecipient.role] || selectedRecipient.role}) bilan shaxsiy chat`
-            : '👥 Hammaga — Umumiy guruh chati'}
-        </Text>
-      </View>
-
+      {/* Active Conversation Thread */}
       <FlatList
         ref={flatListRef}
         data={visibleMessages}
@@ -212,6 +202,7 @@ export const ChatScreen: React.FC = () => {
         }
       />
 
+      {/* Message Input */}
       <View style={styles.inputOuter}>
         <View style={styles.inputBar}>
           <TouchableOpacity
@@ -224,7 +215,7 @@ export const ChatScreen: React.FC = () => {
             style={styles.input}
             placeholder={
               selectedRecipient
-                ? `${selectedRecipient.fullName} ga yozing...`
+                ? `${selectedRecipient.fullName} ga shaxsiy xabar...`
                 : isAnnouncement
                   ? 'Hammaga muhim e’lon yozing...'
                   : 'Hammaga xabar yozing...'
@@ -239,59 +230,85 @@ export const ChatScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Collapsible Recipient List Modal */}
+      <Modal visible={pickerOpen} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Chatni tanlang</Text>
+              <TouchableOpacity onPress={() => setPickerOpen(false)}>
+                <X size={20} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <FlatList
+              data={[{ id: -1, fullName: 'Hammaga (Umumiy chat)', role: 'all' } as unknown as User, ...employees]}
+              keyExtractor={(item) => String(item.id)}
+              style={{ maxHeight: 400 }}
+              renderItem={({ item }) => {
+                const isAll = item.id === -1;
+                const active = isAll ? !selectedRecipient : selectedRecipient?.id === item.id;
+                const count = isAll ? broadcastCount : getThreadCount(item.id);
+                return (
+                  <TouchableOpacity
+                    style={[styles.listRow, active && styles.listRowActive]}
+                    onPress={() => handleSelectRecipient(isAll ? null : item)}
+                  >
+                    {isAll ? (
+                      <Users size={16} color={COLORS.primary} />
+                    ) : (
+                      <Lock size={15} color={COLORS.purple} />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.listName}>{item.fullName}</Text>
+                      <Text style={styles.listRole}>
+                        {isAll ? 'Barcha xodimlar (Direktordan tashqari)' : ROLE_LABELS[item.role] || item.role}
+                      </Text>
+                    </View>
+                    {count > 0 && (
+                      <View style={styles.countBadge}>
+                        <Text style={styles.countBadgeText}>{count}</Text>
+                      </View>
+                    )}
+                    {active && <Check size={16} color={COLORS.primary} />}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  recipientBarWrap: {
+  selectorBarWrap: {
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
-  recipientBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  selectorBarInner: {
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  recPill: {
+  selectorBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 10,
     backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
+    borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
+    paddingVertical: 10,
   },
-  recPillAllActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  recPillPrivActive: {
-    backgroundColor: COLORS.purple,
-    borderColor: COLORS.purple,
-  },
-  recPillText: { color: COLORS.textMuted, fontSize: 12, fontWeight: '700' },
-  recPillTextActive: { color: '#090E1A', fontWeight: '800' },
-
-  threadHeader: {
-    backgroundColor: 'rgba(15, 23, 42, 0.9)',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    paddingVertical: 7,
-    paddingHorizontal: 16,
-  },
-  threadHeaderText: {
-    ...CONTAINER_MAX,
-    color: COLORS.textMuted,
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  selectorLabel: { color: COLORS.textDim, fontSize: 10, fontWeight: '700' },
+  selectorValue: { color: COLORS.text, fontSize: 13, fontWeight: '800', marginTop: 1 },
+  selectorRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  selectorActionText: { color: COLORS.sky, fontSize: 12, fontWeight: '700' },
 
   msgBox: {
     maxWidth: '86%',
@@ -375,4 +392,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 440,
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  modalTitle: { color: COLORS.text, fontSize: 16, fontWeight: '800' },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
+  },
+  listRowActive: {
+    backgroundColor: 'rgba(34, 197, 94, 0.12)',
+  },
+  listName: { color: COLORS.text, fontSize: 13, fontWeight: '700' },
+  listRole: { color: COLORS.textDim, fontSize: 11, marginTop: 1 },
+  countBadge: {
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  countBadgeText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700' },
 });
