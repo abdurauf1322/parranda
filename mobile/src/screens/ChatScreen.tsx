@@ -1,8 +1,9 @@
-import React, { useState, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
   FlatList,
+  ScrollView,
   TextInput,
   TouchableOpacity,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   Platform,
   Modal,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import { Send, Megaphone, Users, Lock, ChevronDown, Check, X } from 'lucide-react-native';
 import { api } from '../services/api';
@@ -22,12 +24,26 @@ export const ChatScreen: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [employees, setEmployees] = useState<User[]>([]);
   const [selectedRecipient, setSelectedRecipient] = useState<User | null>(null);
+  const [lastSeenMap, setLastSeenMap] = useState<Record<string, number>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [text, setText] = useState('');
   const [isAnnouncement, setIsAnnouncement] = useState(false);
+
   const flatListRef = useRef<FlatList<ChatMessage>>(null);
+  const hasAutoSelectedRef = useRef(false);
 
   const isDirector = user?.role === 'direktor';
+  const seenStorageKey = user ? `@uychi_chat_last_seen_${user.id}` : null;
+
+  // Load persisted read state
+  useEffect(() => {
+    if (!seenStorageKey) return;
+    AsyncStorage.getItem(seenStorageKey)
+      .then((raw) => {
+        if (raw) setLastSeenMap(JSON.parse(raw));
+      })
+      .catch(() => {});
+  }, [seenStorageKey]);
 
   const loadChat = useCallback(async () => {
     if (!user || user.role === 'direktor') return;
@@ -35,20 +51,41 @@ export const ChatScreen: React.FC = () => {
       api.get(`/api/chat?userId=${user.id}&role=${user.role}`),
       api.get('/api/auth/users'),
     ]);
+
+    let loadedMsgs: ChatMessage[] = [];
+    let loadedEmps: User[] = [];
+
     if (chatRes.status === 'fulfilled' && Array.isArray(chatRes.value.data)) {
-      setMessages(chatRes.value.data);
+      loadedMsgs = chatRes.value.data;
+      setMessages(loadedMsgs);
     }
     if (usersRes.status === 'fulfilled' && Array.isArray(usersRes.value.data)) {
-      setEmployees(
-        usersRes.value.data.filter(
-          (u: User) => u.role !== 'direktor' && u.id !== user.id
-        )
+      loadedEmps = usersRes.value.data.filter(
+        (u: User) => u.role !== 'direktor' && u.id !== user.id
       );
+      setEmployees(loadedEmps);
+    }
+
+    // Auto-select the latest incoming sender's chat on initial entry
+    if (!hasAutoSelectedRef.current && loadedMsgs.length > 0) {
+      const incoming = loadedMsgs.filter((m) => m.senderId !== user.id);
+      const latest = incoming[incoming.length - 1] || loadedMsgs[loadedMsgs.length - 1];
+      if (latest) {
+        if (latest.recipientId) {
+          const peerId = latest.senderId === user.id ? latest.recipientId : latest.senderId;
+          const peer = loadedEmps.find((e) => e.id === peerId) || null;
+          setSelectedRecipient(peer);
+        } else {
+          setSelectedRecipient(null);
+        }
+        hasAutoSelectedRef.current = true;
+      }
     }
   }, [user]);
 
   useFocusEffect(
     useCallback(() => {
+      hasAutoSelectedRef.current = false;
       loadChat();
       const timer = setInterval(() => {
         loadChat();
@@ -57,9 +94,7 @@ export const ChatScreen: React.FC = () => {
     }, [loadChat])
   );
 
-  // Telegram-style per-thread message filtering:
-  // - Hammaga (selectedRecipient === null): only broadcast messages (recipientId == null)
-  // - 1-on-1 (selectedRecipient !== null): only messages between user.id and selectedRecipient.id
+  // Telegram-style per-thread message filtering
   const visibleMessages = useMemo(() => {
     if (!selectedRecipient) {
       return messages.filter((m) => !m.recipientId);
@@ -71,11 +106,22 @@ export const ChatScreen: React.FC = () => {
     );
   }, [messages, selectedRecipient, user?.id]);
 
+  // Mark currently open thread as read whenever messages or active thread changes
+  useEffect(() => {
+    if (!seenStorageKey || visibleMessages.length === 0) return;
+    const activeKey = selectedRecipient ? String(selectedRecipient.id) : 'all';
+    const maxId = Math.max(...visibleMessages.map((m) => Number(m.id) || 0));
+    if (maxId > (lastSeenMap[activeKey] || 0)) {
+      const next = { ...lastSeenMap, [activeKey]: maxId };
+      setLastSeenMap(next);
+      AsyncStorage.setItem(seenStorageKey, JSON.stringify(next)).catch(() => {});
+    }
+  }, [visibleMessages, selectedRecipient, seenStorageKey, lastSeenMap]);
+
   const broadcastMsgs = useMemo(
     () => messages.filter((m) => !m.recipientId),
     [messages]
   );
-  const broadcastCount = broadcastMsgs.length;
   const broadcastLastMsg = broadcastMsgs[broadcastMsgs.length - 1];
 
   const getThreadMsgs = useCallback(
@@ -86,6 +132,52 @@ export const ChatScreen: React.FC = () => {
           (m.senderId === empId && m.recipientId === user?.id)
       ),
     [messages, user?.id]
+  );
+
+  const getUnreadCount = useCallback(
+    (threadKey: string, threadMsgs: ChatMessage[]) => {
+      const seenId = lastSeenMap[threadKey] || 0;
+      return threadMsgs.filter(
+        (m) => m.senderId !== user?.id && (Number(m.id) || 0) > seenId
+      ).length;
+    },
+    [lastSeenMap, user?.id]
+  );
+
+  const broadcastUnread = useMemo(
+    () => (selectedRecipient ? getUnreadCount('all', broadcastMsgs) : 0),
+    [selectedRecipient, getUnreadCount, broadcastMsgs]
+  );
+
+  // Build list of other threads with unread messages for the top unread bar
+  const unreadThreads = useMemo(() => {
+    const list: { key: string; emp: User | null; label: string; count: number }[] = [];
+    if (broadcastUnread > 0) {
+      list.push({
+        key: 'all',
+        emp: null,
+        label: 'Hammaga',
+        count: broadcastUnread,
+      });
+    }
+    for (const emp of employees) {
+      if (selectedRecipient?.id === emp.id) continue;
+      const cnt = getUnreadCount(String(emp.id), getThreadMsgs(emp.id));
+      if (cnt > 0) {
+        list.push({
+          key: String(emp.id),
+          emp,
+          label: emp.fullName,
+          count: cnt,
+        });
+      }
+    }
+    return list;
+  }, [broadcastUnread, employees, selectedRecipient?.id, getUnreadCount, getThreadMsgs]);
+
+  const totalOtherUnread = useMemo(
+    () => unreadThreads.reduce((s, t) => s + t.count, 0),
+    [unreadThreads]
   );
 
   const sortedEmployees = useMemo(() => {
@@ -99,6 +191,7 @@ export const ChatScreen: React.FC = () => {
   }, [employees, getThreadMsgs]);
 
   const handleSelectRecipient = (emp: User | null) => {
+    hasAutoSelectedRef.current = true;
     setSelectedRecipient(emp);
     setPickerOpen(false);
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 80);
@@ -143,7 +236,7 @@ export const ChatScreen: React.FC = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}
     >
-      {/* Collapsible Recipient Picker Button (yopiq holda turadi, bosilganda ro'yxat ochiladi) */}
+      {/* Collapsible Recipient Picker Button + Unread Bar */}
       <View style={styles.selectorBarWrap}>
         <View style={[CONTAINER_MAX, styles.selectorBarInner]}>
           <TouchableOpacity
@@ -165,10 +258,37 @@ export const ChatScreen: React.FC = () => {
               </Text>
             </View>
             <View style={styles.selectorRight}>
+              {totalOtherUnread > 0 && (
+                <View style={styles.unreadHeaderBadge}>
+                  <Text style={styles.unreadHeaderText}>{totalOtherUnread} yangi</Text>
+                </View>
+              )}
               <Text style={styles.selectorActionText}>Tanlash</Text>
               <ChevronDown size={16} color={COLORS.textMuted} />
             </View>
           </TouchableOpacity>
+
+          {/* Unread messages pills from other coworkers right at the top */}
+          {unreadThreads.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.unreadRow}
+            >
+              {unreadThreads.map((t) => (
+                <TouchableOpacity
+                  key={t.key}
+                  style={styles.unreadChip}
+                  onPress={() => handleSelectRecipient(t.emp)}
+                >
+                  <View style={styles.unreadDot} />
+                  <Text style={styles.unreadChipText} numberOfLines={1}>
+                    {t.label} ({t.count})
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
         </View>
       </View>
 
@@ -264,6 +384,7 @@ export const ChatScreen: React.FC = () => {
                 const active = isAll ? !selectedRecipient : selectedRecipient?.id === item.id;
                 const threadMsgs = isAll ? broadcastMsgs : getThreadMsgs(item.id);
                 const count = threadMsgs.length;
+                const unread = active ? 0 : getUnreadCount(isAll ? 'all' : String(item.id), threadMsgs);
                 const lastMsg = isAll ? broadcastLastMsg : threadMsgs[threadMsgs.length - 1];
                 const lastPreview = lastMsg
                   ? `${lastMsg.senderId === user?.id ? 'Siz' : lastMsg.senderName}: ${lastMsg.message}`
@@ -298,11 +419,15 @@ export const ChatScreen: React.FC = () => {
                         {lastPreview}
                       </Text>
                     </View>
-                    {count > 0 && (
+                    {unread > 0 ? (
+                      <View style={styles.unreadModalBadge}>
+                        <Text style={styles.unreadModalBadgeText}>{unread}</Text>
+                      </View>
+                    ) : count > 0 ? (
                       <View style={styles.countBadge}>
                         <Text style={styles.countBadgeText}>{count}</Text>
                       </View>
-                    )}
+                    ) : null}
                     {active && <Check size={16} color={COLORS.primary} />}
                   </TouchableOpacity>
                 );
@@ -325,6 +450,7 @@ const styles = StyleSheet.create({
   selectorBarInner: {
     paddingHorizontal: 14,
     paddingVertical: 10,
+    gap: 8,
   },
   selectorBtn: {
     flexDirection: 'row',
@@ -339,8 +465,45 @@ const styles = StyleSheet.create({
   },
   selectorLabel: { color: COLORS.textDim, fontSize: 10, fontWeight: '700' },
   selectorValue: { color: COLORS.text, fontSize: 13, fontWeight: '800', marginTop: 1 },
-  selectorRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  selectorRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   selectorActionText: { color: COLORS.sky, fontSize: 12, fontWeight: '700' },
+
+  unreadHeaderBadge: {
+    backgroundColor: COLORS.danger,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  unreadHeaderText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+
+  unreadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingTop: 2,
+  },
+  unreadChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(239,68,68,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.45)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+  },
+  unreadDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: COLORS.danger,
+  },
+  unreadChipText: {
+    color: COLORS.text,
+    fontSize: 11,
+    fontWeight: '700',
+  },
 
   msgBox: {
     maxWidth: '86%',
@@ -472,4 +635,11 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   countBadgeText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700' },
+  unreadModalBadge: {
+    backgroundColor: COLORS.danger,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  unreadModalBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
 });
