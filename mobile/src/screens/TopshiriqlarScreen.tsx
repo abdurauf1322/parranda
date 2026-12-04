@@ -75,12 +75,14 @@ export const TopshiriqlarScreen: React.FC = () => {
       Alert.alert('Diqqat', 'Topshiriq sarlavhasini kiriting');
       return;
     }
+    const targetRole = rc.canAssignTasks ? role : (user?.role || 'slesar');
+    const isSelf = targetRole === user?.role && (!rc.canAssignTasks || targetRole === 'direktor' || targetRole === 'ish_boshqaruvchi');
     try {
       await api.post('/api/tasks', {
         title: title.trim(),
         description: desc.trim(),
-        assignedToRole: role,
-        assignedToName: ROLE_LABELS[role] || role,
+        assignedToRole: targetRole,
+        assignedToName: isSelf ? (user?.fullName || ROLE_LABELS[targetRole] || targetRole) : (ROLE_LABELS[targetRole] || targetRole),
         assignedByName: user?.fullName || 'Mobil ilova',
         assignedByRole: user?.role || 'ish_boshqaruvchi',
         building: building.trim() || '1-Bino',
@@ -166,12 +168,18 @@ export const TopshiriqlarScreen: React.FC = () => {
       <View style={styles.topWrap}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Topshiriqlar ({filtered.length})</Text>
-          {rc.canAssignTasks && (
-            <TouchableOpacity style={styles.addBtn} onPress={() => setModalOpen(true)}>
-              <Plus size={16} color="#090E1A" strokeWidth={2.5} />
-              <Text style={styles.addBtnText}>Yangi</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            style={styles.addBtn}
+            onPress={() => {
+              setRole(user?.role || 'slesar');
+              setModalOpen(true);
+            }}
+          >
+            <Plus size={16} color="#090E1A" strokeWidth={2.5} />
+            <Text style={styles.addBtnText}>
+              {rc.canAssignTasks ? 'Yangi' : 'O‘zimga vazifa'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 6 }}>
@@ -301,7 +309,7 @@ export const TopshiriqlarScreen: React.FC = () => {
                 </TouchableOpacity>
               )}
 
-              {rc.canAssignTasks && (
+              {(rc.canAssignTasks || (item.assignedByName === user?.fullName && item.assignedToRole === user?.role)) && (
                 <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
                   <TouchableOpacity
                     style={styles.smallEditBtn}
@@ -311,7 +319,7 @@ export const TopshiriqlarScreen: React.FC = () => {
                       setDesc(item.description || '');
                       setBuilding(item.building || '1-Bino');
                       setDueTime(item.dueTime || '12:00');
-                      setRole(item.assignedToRole || 'slesar');
+                      setRole(item.assignedToRole || user?.role || 'slesar');
                     }}
                   >
                     <Edit2 size={12} color={COLORS.textMuted} />
@@ -364,20 +372,24 @@ export const TopshiriqlarScreen: React.FC = () => {
                 onChangeText={setDueTime}
               />
             </View>
-            <Text style={styles.label}>Kimga biriktiriladi:</Text>
-            <View style={styles.rolesWrap}>
-              {['slesar', 'tuxumchi', 'veterinar', 'elektrik', 'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik', 'ish_boshqaruvchi'].map((r) => (
-                <TouchableOpacity
-                  key={r}
-                  style={[styles.roleChip, role === r && styles.roleChipActive]}
-                  onPress={() => setRole(r)}
-                >
-                  <Text style={[styles.roleChipText, role === r && { color: '#090E1A' }]}>
-                    {ROLE_LABELS[r] || r}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            {rc.canAssignTasks && (
+              <>
+                <Text style={styles.label}>Kimga biriktiriladi:</Text>
+                <View style={styles.rolesWrap}>
+                  {['slesar', 'tuxumchi', 'veterinar', 'elektrik', 'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik', 'ish_boshqaruvchi', 'direktor'].map((r) => (
+                    <TouchableOpacity
+                      key={r}
+                      style={[styles.roleChip, role === r && styles.roleChipActive]}
+                      onPress={() => setRole(r)}
+                    >
+                      <Text style={[styles.roleChipText, role === r && { color: '#090E1A' }]}>
+                        {ROLE_LABELS[r] || r}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </>
+            )}
             <View style={styles.modalBtns}>
               <TouchableOpacity
                 style={styles.cancelBtn}

@@ -386,20 +386,21 @@ def create_task():
     db.session.add(task)
     db.session.commit()
 
-    # Send background Web Push Notification to the assigned role
-    try:
-        broadcast_push_notification(
-            app,
-            payload_dict={
-                'title': f'📋 Yangi topshiriq: {task.title}',
-                'body': f'{task.assigned_by_name} sizga yangi topshiriq biriktirdi ({task.priority.upper()})',
-                'icon': '/pwa-192x192.png',
-                'url': '/tasks'
-            },
-            role=task.assigned_to_role
-        )
-    except Exception as e:
-        app.logger.warning(f"Push task broadcast error: {e}")
+    # Send background Push Notification only when assigned to another role
+    if task.assigned_to_role != task.assigned_by_role:
+        try:
+            broadcast_push_notification(
+                app,
+                payload_dict={
+                    'title': f'📋 Yangi topshiriq: {task.title}',
+                    'body': f'{task.assigned_by_name} sizga yangi topshiriq biriktirdi ({task.priority.upper()})',
+                    'icon': '/pwa-192x192.png',
+                    'url': '/tasks'
+                },
+                role=task.assigned_to_role
+            )
+        except Exception as e:
+            app.logger.warning(f"Push task broadcast error: {e}")
 
     return jsonify({'success': True, 'task': task.to_dict()})
 
