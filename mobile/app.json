@@ -39,7 +39,10 @@
         {
           "icon": "./assets/icon.png",
           "color": "#22C55E",
-          "defaultChannel": "uychi_parranda_urgent_channel"
+          "defaultChannel": "uychi_parranda_urgent_channel",
+          "sounds": [
+            "./assets/sounds/qorovul_alarm.wav"
+          ]
         }
       ],
       [

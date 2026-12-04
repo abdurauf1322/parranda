@@ -33,6 +33,7 @@ import {
 } from 'lucide-react-native';
 import { api } from '../services/api';
 import { VoiceReportModal } from '../components/VoiceReportModal';
+import { QorovulAlarmCard } from '../components/QorovulAlarmCard';
 import { TuxumchiScreen } from './TuxumchiScreen';
 import {
   scheduleLocalMilestoneNotifications,
@@ -581,6 +582,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       {/* MODE 4: ROLE CHECKLIST (8 Operational Roles + Ish Boshqaruvchi) */}
       {(rc.dashboardMode === 'checklist' || rc.dashboardMode === 'operations') && (
         <>
+          {user?.role === 'qorovul' && <QorovulAlarmCard />}
           <View style={styles.progressBox}>
             <View style={styles.progressHeader}>
               <Text style={styles.progressLabel}>Bugungi grafik bajarilishi</Text>
