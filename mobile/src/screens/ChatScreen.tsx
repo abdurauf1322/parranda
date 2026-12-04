@@ -31,21 +31,19 @@ export const ChatScreen: React.FC = () => {
 
   const loadChat = useCallback(async () => {
     if (!user || user.role === 'direktor') return;
-    try {
-      const [chatRes, usersRes] = await Promise.all([
-        api.get(`/api/chat?userId=${user.id}&role=${user.role}`),
-        api.get('/api/users'),
-      ]);
-      if (Array.isArray(chatRes.data)) setMessages(chatRes.data);
-      if (Array.isArray(usersRes.data)) {
-        setEmployees(
-          usersRes.data.filter(
-            (u: User) => u.role !== 'direktor' && u.id !== user.id
-          )
-        );
-      }
-    } catch (e) {
-      console.warn('Chat yuklashda xatolik:', e);
+    const [chatRes, usersRes] = await Promise.allSettled([
+      api.get(`/api/chat?userId=${user.id}&role=${user.role}`),
+      api.get('/api/auth/users'),
+    ]);
+    if (chatRes.status === 'fulfilled' && Array.isArray(chatRes.value.data)) {
+      setMessages(chatRes.value.data);
+    }
+    if (usersRes.status === 'fulfilled' && Array.isArray(usersRes.value.data)) {
+      setEmployees(
+        usersRes.value.data.filter(
+          (u: User) => u.role !== 'direktor' && u.id !== user.id
+        )
+      );
     }
   }, [user]);
 
