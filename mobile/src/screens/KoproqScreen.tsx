@@ -329,8 +329,8 @@ export const KoproqScreen: React.FC = () => {
         </View>
       )}
 
-      {/* Filiallar */}
-      {rc.showBranchesInMore && (
+      {/* Filiallar (Faqat Direktor uchun) */}
+      {user?.role === 'direktor' && rc.showBranchesInMore && (
         <View style={[styles.section, CARD_SHADOW]}>
           <View style={styles.secHeader}>
             <Building2 size={16} color={COLORS.purple} />
