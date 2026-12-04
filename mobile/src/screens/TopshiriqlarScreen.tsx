@@ -206,7 +206,7 @@ export const TopshiriqlarScreen: React.FC = () => {
         {rc.canAssignTasks && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
             <View style={styles.filterRow}>
-              {['all', 'slesar', 'elektrik', 'veterinar', 'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik'].map((r) => (
+              {['all', 'slesar', 'tuxumchi', 'elektrik', 'veterinar', 'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik'].map((r) => (
                 <TouchableOpacity
                   key={r}
                   style={[styles.roleFilterChip, roleFilter === r && styles.roleFilterActive]}

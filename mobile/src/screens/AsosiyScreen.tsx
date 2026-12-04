@@ -34,6 +34,7 @@ import {
 import { api } from '../services/api';
 import { VoiceReportModal } from '../components/VoiceReportModal';
 import { QorovulAlarmCard } from '../components/QorovulAlarmCard';
+import { TuxumManagerPlanCard } from '../components/TuxumManagerPlanCard';
 import { TuxumchiScreen } from './TuxumchiScreen';
 import {
   scheduleLocalMilestoneNotifications,
@@ -446,7 +447,6 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               </View>
             ))}
           </View>
-          <TuxumchiScreen onRefreshParent={loadData} />
         </View>
       )}
 
@@ -470,7 +470,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               <Text style={styles.kpiLabel}>Kam Qolgan Ombor</Text>
             </View>
           </View>
-          <TuxumchiScreen onRefreshParent={loadData} />
+          <TuxumManagerPlanCard />
         </View>
       )}
 
