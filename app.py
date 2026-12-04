@@ -667,7 +667,7 @@ def send_chat_message():
             'body': message_text or 'Yangi xabar',
             'icon': '/pwa-192x192.png',
             'url': '/chat',
-        }, exclude_roles=['direktor'])
+        }, exclude_roles=['direktor'], exclude_user_id=int(sender_id) if sender_id else None)
 
     return jsonify({'success': True, 'message': msg.to_dict()})
 
