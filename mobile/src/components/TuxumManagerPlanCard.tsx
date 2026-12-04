@@ -6,16 +6,17 @@ import {
   StyleSheet,
   Modal,
   TextInput,
-  Alert,
 } from 'react-native';
 import { Egg, Edit2 } from 'lucide-react-native';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { TuxumSummary } from '../types';
 import { COLORS, CARD_SHADOW } from '../theme';
 
 export const TuxumManagerPlanCard: React.FC = () => {
   const { user } = useAuth();
+  const { showAlert } = useDialog();
   const [summary, setSummary] = useState<TuxumSummary | null>(null);
   const [planModal, setPlanModal] = useState(false);
   const [planTargetInput, setPlanTargetInput] = useState('');
@@ -41,7 +42,7 @@ export const TuxumManagerPlanCard: React.FC = () => {
   const handleSavePlan = async () => {
     const val = parseFloat(planTargetInput.replace(',', '.').trim());
     if (!Number.isFinite(val) || val <= 0) {
-      Alert.alert('Diqqat', 'Bugungi fleyka rejasini kiriting');
+      showAlert('Diqqat', 'Bugungi fleyka rejasini kiriting', 'warning');
       return;
     }
     setSaving(true);
@@ -53,9 +54,9 @@ export const TuxumManagerPlanCard: React.FC = () => {
       });
       setPlanModal(false);
       await loadSummary();
-      Alert.alert('Saqlandi', 'Bugungi fleyka rejasi saqlandi va @tuxumchi ga xabar yuborildi.');
+      showAlert('Saqlandi', 'Bugungi fleyka rejasi saqlandi va @tuxumchi ga xabar yuborildi.', 'success');
     } catch {
-      Alert.alert('Xatolik', 'Rejani saqlab bo‘lmadi');
+      showAlert('Xatolik', 'Rejani saqlab bo‘lmadi', 'danger');
     } finally {
       setSaving(false);
     }

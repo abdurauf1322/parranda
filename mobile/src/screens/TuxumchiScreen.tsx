@@ -23,6 +23,7 @@ import {
 } from 'lucide-react-native';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { CameraCaptureModal } from '../components/CameraCaptureModal';
 import { TuxumSummary } from '../types';
 import { COLORS, CARD_SHADOW } from '../theme';
@@ -50,6 +51,7 @@ interface TuxumchiScreenProps {
 
 export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent }) => {
   const { user } = useAuth();
+  const { showAlert } = useDialog();
   const isManager = user?.role === 'direktor' || user?.role === 'ish_boshqaruvchi';
 
   const [summary, setSummary] = useState<TuxumSummary | null>(null);
@@ -139,7 +141,7 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
   const handleSavePlan = async () => {
     const val = parseNum(planTargetInput);
     if (val <= 0) {
-      Alert.alert('Diqqat', 'Bugungi fleyka rejasini kiriting');
+      showAlert('Diqqat', 'Bugungi fleyka rejasini kiriting', 'warning');
       return;
     }
     setSavingPlan(true);
@@ -152,9 +154,9 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
       setPlanModal(false);
       await loadSummary();
       onRefreshParent?.();
-      Alert.alert('Saqlandi', 'Bugungi fleyka rejasi saqlandi va @tuxumchi ga xabar yuborildi.');
+      showAlert('Saqlandi', 'Bugungi fleyka rejasi saqlandi va @tuxumchi ga xabar yuborildi.', 'success');
     } catch {
-      Alert.alert('Xatolik', 'Rejani saqlashda xatolik yuz berdi');
+      showAlert('Xatolik', 'Rejani saqlashda xatolik yuz berdi', 'danger');
     } finally {
       setSavingPlan(false);
     }
@@ -174,12 +176,13 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
       });
       await loadSummary();
       onRefreshParent?.();
-      Alert.alert(
+      showAlert(
         'Saqlandi',
-        `${selectedCoop} hisoboti saqlandi va rahbariyatga yuborildi.`
+        `${selectedCoop} hisoboti saqlandi va rahbariyatga yuborildi.`,
+        'success'
       );
     } catch {
-      Alert.alert('Xatolik', 'Sex hisobotini saqlab bo‘lmadi');
+      showAlert('Xatolik', 'Sex hisobotini saqlab bo‘lmadi', 'danger');
     } finally {
       setSavingCoop(false);
     }
@@ -193,7 +196,7 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
 
   const handleSaveWeight = async () => {
     if (batchKgVal <= 0) {
-      Alert.alert('Diqqat', 'Tarozi og‘irligini (kg) kiriting');
+      showAlert('Diqqat', 'Tarozi og‘irligini (kg) kiriting', 'warning');
       return;
     }
     setSavingWeight(true);
@@ -211,9 +214,9 @@ export const TuxumchiScreen: React.FC<TuxumchiScreenProps> = ({ onRefreshParent 
       setWeightNotes('');
       setWeightPhoto(null);
       await loadSummary();
-      Alert.alert('Yuborildi', 'Tuxum vazni saqlandi va Menejer/Direktorga xabar yuborildi.');
+      showAlert('Yuborildi', 'Tuxum vazni saqlandi va Menejer/Direktorga xabar yuborildi.', 'success');
     } catch {
-      Alert.alert('Xatolik', 'Vaznni saqlashda xatolik yuz berdi');
+      showAlert('Xatolik', 'Vaznni saqlashda xatolik yuz berdi', 'danger');
     } finally {
       setSavingWeight(false);
     }

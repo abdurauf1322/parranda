@@ -16,6 +16,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Boxes, Scale, Plus, Search, Trash2, Edit2 } from 'lucide-react-native';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { getRoleConfig } from '../config/roleConfig';
 import { InventoryItem, ChickenWeightRecord } from '../types';
 import { COLORS, CONTAINER_MAX, CARD_SHADOW } from '../theme';
@@ -31,6 +32,7 @@ const BRANCH_OPTIONS = [
 
 export const OmborVaznScreen: React.FC = () => {
   const { user } = useAuth();
+  const { showAlert, showConfirm } = useDialog();
   const rc = getRoleConfig(user?.role);
   const [tab, setTab] = useState<'inventory' | 'weights'>(
     !rc.showInventoryTab || user?.role === 'veterinar' || user?.role === 'statistikachi'
@@ -88,7 +90,7 @@ export const OmborVaznScreen: React.FC = () => {
 
   const handleAddInventory = async () => {
     if (!invName.trim() || !invQty.trim()) {
-      Alert.alert('Diqqat', 'Mahsulot nomi va miqdorini kiriting');
+      showAlert('Diqqat', 'Mahsulot nomi va miqdorini kiriting', 'warning');
       return;
     }
     try {
@@ -105,7 +107,7 @@ export const OmborVaznScreen: React.FC = () => {
       setInvModal(false);
       await loadData();
     } catch {
-      Alert.alert('Xatolik', 'Mahsulot qo‘shilmadi');
+      showAlert('Xatolik', 'Mahsulot qo‘shilmadi', 'danger');
     }
   };
 
@@ -118,32 +120,30 @@ export const OmborVaznScreen: React.FC = () => {
       setEditInv(null);
       await loadData();
     } catch {
-      Alert.alert('Xatolik', 'Miqdor yangilanmadi');
+      showAlert('Xatolik', 'Miqdor yangilanmadi', 'danger');
     }
   };
 
   const handleDeleteInventory = async (id: number | string) => {
-    const go = async () => {
-      try {
-        await api.delete(`/api/inventory/${id}`);
-        await loadData();
-      } catch {
-        Alert.alert('Xatolik', 'Mahsulot o‘chirilmadi');
-      }
-    };
-    if (Platform.OS === 'web') {
-      if (window.confirm('Ushbu mahsulotni o‘chirmoqchimisiz?')) go();
-    } else {
-      Alert.alert('O‘chirish', 'Ushbu mahsulotni o‘chirmoqchimisiz?', [
-        { text: 'Bekor', style: 'cancel' },
-        { text: 'O‘chirish', style: 'destructive', onPress: go },
-      ]);
-    }
+    showConfirm({
+      title: 'Mahsulotni o‘chirish',
+      message: 'Ushbu mahsulotni o‘chirmoqchimisiz?',
+      confirmText: 'O‘chirish',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api.delete(`/api/inventory/${id}`);
+          await loadData();
+        } catch {
+          showAlert('Xatolik', 'Mahsulot o‘chirilmadi', 'danger');
+        }
+      },
+    });
   };
 
   const handleAddWeight = async () => {
     if (!wAvg.trim()) {
-      Alert.alert('Diqqat', 'O‘rtacha vaznni (gramm) kiriting');
+      showAlert('Diqqat', 'O‘rtacha vaznni (gramm) kiriting', 'warning');
       return;
     }
     try {
@@ -160,7 +160,7 @@ export const OmborVaznScreen: React.FC = () => {
       setWeightModal(false);
       await loadData();
     } catch {
-      Alert.alert('Xatolik', 'Vazn o‘lchovi saqlanmadi');
+      showAlert('Xatolik', 'Vazn o‘lchovi saqlanmadi', 'danger');
     }
   };
 
@@ -355,7 +355,7 @@ export const OmborVaznScreen: React.FC = () => {
                         await api.delete(`/api/weights/${item.id}`);
                         await loadData();
                       } catch {
-                        Alert.alert('Xatolik', 'Vazn yozuvini o‘chirib bo‘lmadi');
+                        showAlert('Xatolik', 'Vazn yozuvini o‘chirib bo‘lmadi', 'danger');
                       }
                     }}
                   >

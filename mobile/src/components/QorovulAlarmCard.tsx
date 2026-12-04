@@ -7,12 +7,12 @@ import {
   Switch,
   Modal,
   TextInput,
-  Alert,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { AlarmClock, Plus, BellRing, Trash2, CheckCircle2, Clock } from 'lucide-react-native';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import {
   QorovulAlarmItem,
   loadQorovulAlarms,
@@ -25,6 +25,7 @@ import { COLORS, CARD_SHADOW } from '../theme';
 
 export const QorovulAlarmCard: React.FC = () => {
   const { user } = useAuth();
+  const { showAlert } = useDialog();
   const [alarms, setAlarms] = useState<QorovulAlarmItem[]>([]);
   const [addModal, setAddModal] = useState(false);
   const [newTime, setNewTime] = useState('03:00');
@@ -87,7 +88,7 @@ export const QorovulAlarmCard: React.FC = () => {
   const handleAddAlarm = async () => {
     const trimmed = newTime.trim();
     if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(trimmed)) {
-      Alert.alert('Xatolik', 'Vaqtni HH:MM formatida kiriting (masalan: 03:30)');
+      showAlert('Xatolik', 'Vaqtni HH:MM formatida kiriting (masalan: 03:30)', 'danger');
       return;
     }
     const item: QorovulAlarmItem = {
@@ -136,7 +137,7 @@ export const QorovulAlarmCard: React.FC = () => {
     const label = ringingAlarm?.label || 'Tungi aylanma';
     setRingingAlarm(null);
     await scheduleSnoozeAlarm(label, 5);
-    Alert.alert('Snooze', 'Budilnik 5 daqiqadan keyin qayta chalinadi.');
+    showAlert('Snooze', 'Budilnik 5 daqiqadan keyin qayta chalinadi.', 'warning');
   };
 
   // Extra strict guard: only render for qorovul

@@ -7,6 +7,7 @@ import * as Notifications from 'expo-notifications';
 import { Home, CheckSquare, Boxes, MessageSquare, Menu } from 'lucide-react-native';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
+import { DialogProvider } from './src/context/DialogContext';
 import { TopBar } from './src/components/TopBar';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { AsosiyScreen } from './src/screens/AsosiyScreen';
@@ -174,7 +175,7 @@ function RootNavigator() {
             }
           }
         }
-      } catch {}
+      } catch { }
     };
 
     pollUpdates(true);
@@ -206,7 +207,9 @@ export default function App() {
       <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
         <StatusBar barStyle="light-content" />
         <AuthProvider>
-          <RootNavigator />
+          <DialogProvider>
+            <RootNavigator />
+          </DialogProvider>
         </AuthProvider>
       </SafeAreaView>
     </SafeAreaProvider>

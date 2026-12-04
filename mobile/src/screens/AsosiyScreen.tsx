@@ -41,6 +41,7 @@ import {
   sendLocalTestNotification,
 } from '../services/notifications';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { getRoleConfig } from '../config/roleConfig';
 import {
   SlesarMilestone,
@@ -54,6 +55,7 @@ import { COLORS, CONTAINER_MAX, CARD_SHADOW } from '../theme';
 
 export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
+  const { showAlert, showConfirm } = useDialog();
   const rc = getRoleConfig(user?.role);
 
   const [milestones, setMilestones] = useState<SlesarMilestone[]>([]);
@@ -187,8 +189,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   };
 
   const notify = (title: string, msg: string) => {
-    if (Platform.OS === 'web') window.alert(`${title}\n${msg}`);
-    else Alert.alert(title, msg);
+    showAlert(title, msg);
   };
 
   const handleCheckIn = async () => {
@@ -235,41 +236,36 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   };
 
   const handleDeleteMilestone = async (id: number | string) => {
-    const go = async () => {
-      try {
-        await api.delete(`/api/slesar/milestones/${id}`);
-        await loadData();
-      } catch {
-        notify('Xatolik', 'Bosqichni o‘chirib bo‘lmadi');
-      }
-    };
-    if (Platform.OS === 'web') {
-      if (window.confirm('Ushbu bosqichni o‘chirmoqchimisiz?')) go();
-    } else {
-      Alert.alert('O‘chirish', 'Ushbu bosqichni o‘chirmoqchimisiz?', [
-        { text: 'Bekor', style: 'cancel' },
-        { text: 'O‘chirish', style: 'destructive', onPress: go },
-      ]);
-    }
+    showConfirm({
+      title: 'Bosqichni o‘chirish',
+      message: 'Ushbu bosqichni o‘chirmoqchimisiz?',
+      confirmText: 'O‘chirish',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api.delete(`/api/slesar/milestones/${id}`);
+          await loadData();
+        } catch {
+          notify('Xatolik', 'Bosqichni o‘chirib bo‘lmadi');
+        }
+      },
+    });
   };
 
   const handleResetMilestones = async () => {
-    const go = async () => {
-      try {
-        await api.post('/api/slesar/milestones/reset', { role: user?.role || 'slesar' });
-        await loadData();
-      } catch {
-        notify('Xatolik', 'Grafikni tiklab bo‘lmadi');
-      }
-    };
-    if (Platform.OS === 'web') {
-      if (window.confirm('Barcha bosqichlarni "Kutilmoqda" holatiga qaytarmoqchimisiz?')) go();
-    } else {
-      Alert.alert('Standart holat', 'Barcha bosqichlarni qayta boshlashni xohlaysizmi?', [
-        { text: 'Bekor', style: 'cancel' },
-        { text: 'Ha, tiklash', onPress: go },
-      ]);
-    }
+    showConfirm({
+      title: 'Standart holat',
+      message: 'Barcha bosqichlarni "Kutilmoqda" holatiga qaytarmoqchimisiz?',
+      confirmText: 'Ha, tiklash',
+      onConfirm: async () => {
+        try {
+          await api.post('/api/slesar/milestones/reset', { role: user?.role || 'slesar' });
+          await loadData();
+        } catch {
+          notify('Xatolik', 'Grafikni tiklab bo‘lmadi');
+        }
+      },
+    });
   };
 
   const handleTestSignal = async (m?: SlesarMilestone) => {

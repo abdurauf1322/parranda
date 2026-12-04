@@ -16,12 +16,14 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Plus, CheckCircle2, Clock, Star, Edit2, Trash2 } from 'lucide-react-native';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { getRoleConfig } from '../config/roleConfig';
 import { TaskItem, ROLE_LABELS } from '../types';
 import { COLORS, CONTAINER_MAX, CARD_SHADOW } from '../theme';
 
 export const TopshiriqlarScreen: React.FC = () => {
   const { user } = useAuth();
+  const { showAlert, showConfirm } = useDialog();
   const rc = getRoleConfig(user?.role);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'pending' | 'done' | 'rated'>('all');
@@ -66,13 +68,13 @@ export const TopshiriqlarScreen: React.FC = () => {
       await api.put(`/api/tasks/${id}/status`, { status: 'bajarildi' });
       await loadTasks();
     } catch {
-      Alert.alert('Xatolik', 'Topshiriqni yangilab bo‘lmadi');
+      showAlert('Xatolik', 'Topshiriqni yangilab bo‘lmadi', 'danger');
     }
   };
 
   const handleCreate = async () => {
     if (!title.trim()) {
-      Alert.alert('Diqqat', 'Topshiriq sarlavhasini kiriting');
+      showAlert('Diqqat', 'Topshiriq sarlavhasini kiriting', 'warning');
       return;
     }
     const targetRole = rc.canAssignTasks ? role : (user?.role || 'slesar');
@@ -95,7 +97,7 @@ export const TopshiriqlarScreen: React.FC = () => {
       setEditingTask(null);
       await loadTasks();
     } catch {
-      Alert.alert('Xatolik', 'Topshiriq yaratishda xatolik');
+      showAlert('Xatolik', 'Topshiriq yaratishda xatolik', 'danger');
     }
   };
 
@@ -115,27 +117,25 @@ export const TopshiriqlarScreen: React.FC = () => {
       setDesc('');
       await loadTasks();
     } catch {
-      Alert.alert('Xatolik', 'Topshiriqni tahrirlab bo‘lmadi');
+      showAlert('Xatolik', 'Topshiriqni tahrirlab bo‘lmadi', 'danger');
     }
   };
 
   const handleDeleteTask = async (id: number | string) => {
-    const go = async () => {
-      try {
-        await api.delete(`/api/tasks/${id}`);
-        await loadTasks();
-      } catch {
-        Alert.alert('Xatolik', 'Topshiriqni o‘chirib bo‘lmadi');
-      }
-    };
-    if (Platform.OS === 'web') {
-      if (window.confirm('Ushbu topshiriqni o‘chirmoqchimisiz?')) go();
-    } else {
-      Alert.alert('O‘chirish', 'Ushbu topshiriqni o‘chirmoqchimisiz?', [
-        { text: 'Bekor', style: 'cancel' },
-        { text: 'O‘chirish', style: 'destructive', onPress: go },
-      ]);
-    }
+    showConfirm({
+      title: 'Topshiriqni o‘chirish',
+      message: 'Ushbu topshiriqni o‘chirmoqchimisiz?',
+      confirmText: 'O‘chirish',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api.delete(`/api/tasks/${id}`);
+          await loadTasks();
+        } catch {
+          showAlert('Xatolik', 'Topshiriqni o‘chirib bo‘lmadi', 'danger');
+        }
+      },
+    });
   };
 
   const handleEvaluate = async () => {
@@ -150,7 +150,7 @@ export const TopshiriqlarScreen: React.FC = () => {
       setEvalNote('');
       await loadTasks();
     } catch {
-      Alert.alert('Xatolik', 'Baholash saqlanmadi');
+      showAlert('Xatolik', 'Baholash saqlanmadi', 'danger');
     }
   };
 

@@ -1,26 +1,26 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { LogOut, Egg, Sparkles } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { ROLE_LABELS } from '../types';
 import { AiAnalystModal } from './AiAnalystModal';
 import { COLORS, CONTAINER_MAX } from '../theme';
 
 export const TopBar: React.FC = () => {
   const { user, logout } = useAuth();
+  const { showConfirm } = useDialog();
   const [aiOpen, setAiOpen] = useState(false);
 
   const handleLogout = () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm('Tizimdan chiqishni xohlaysizmi?')) {
-        logout();
-      }
-      return;
-    }
-    Alert.alert('Chiqish', 'Tizimdan chiqishni xohlaysizmi?', [
-      { text: 'Bekor qilish', style: 'cancel' },
-      { text: 'Chiqish', style: 'destructive', onPress: logout },
-    ]);
+    showConfirm({
+      title: 'Tizimdan chiqish',
+      message: 'Tizimdan chiqishni xohlaysizmi?',
+      confirmText: 'Chiqish',
+      cancelText: 'Bekor qilish',
+      destructive: true,
+      onConfirm: logout,
+    });
   };
 
   return (

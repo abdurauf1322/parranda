@@ -9,7 +9,6 @@ import {
   TextInput,
   Image,
   Modal,
-  Platform,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from '@react-navigation/native';
@@ -33,6 +32,7 @@ import {
   sendBackgroundTestNotification,
 } from '../services/notifications';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { getRoleConfig } from '../config/roleConfig';
 import { CameraCaptureModal } from '../components/CameraCaptureModal';
 import {
@@ -47,6 +47,7 @@ import { COLORS, CONTAINER_MAX, CARD_SHADOW } from '../theme';
 
 export const KoproqScreen: React.FC = () => {
   const { user, logout } = useAuth();
+  const { showAlert, showConfirm } = useDialog();
   const rc = getRoleConfig(user?.role);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [notes, setNotes] = useState<PersonalNote[]>([]);
@@ -96,10 +97,10 @@ export const KoproqScreen: React.FC = () => {
     try {
       const res = await api.post('/api/attendance/check-in', { userId: user.id });
       const t = res.data?.attendance?.checkInTime?.slice(0, 5) || 'Hozir';
-      Alert.alert('Davomat belgilandi', `Kelgan vaqtingiz: ${t}`);
+      showAlert('Davomat belgilandi', `Kelgan vaqtingiz: ${t}`, 'success');
       await loadData();
     } catch {
-      Alert.alert('Xatolik', 'Davomat belgilashda xatolik');
+      showAlert('Xatolik', 'Davomat belgilashda xatolik', 'danger');
     }
   };
 
@@ -115,12 +116,10 @@ export const KoproqScreen: React.FC = () => {
         imageUrl: `data:image/jpeg;base64,${base64}`,
         notes: 'Mobil ilovadan yuborildi',
       }, { timeout: 30000 });
-      if (Platform.OS === 'web') window.alert('Foto-hisobot muvaffaqiyatli yuborildi!');
-      else Alert.alert('Yuklandi', 'Foto-hisobot muvaffaqiyatli yuborildi!');
+      showAlert('Yuklandi', 'Foto-hisobot muvaffaqiyatli yuborildi!', 'success');
       await loadData();
     } catch {
-      if (Platform.OS === 'web') window.alert('Rasmni yuklab bo‘lmadi');
-      else Alert.alert('Xatolik', 'Rasmni yuklab bo‘lmadi');
+      showAlert('Xatolik', 'Rasmni yuklab bo‘lmadi', 'danger');
     }
   };
 
@@ -131,7 +130,7 @@ export const KoproqScreen: React.FC = () => {
   const handleGalleryUpload = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Ruxsat kerak', 'Galereya ruxsatini yoqing');
+      showAlert('Ruxsat kerak', 'Galereya ruxsatini yoqing', 'warning');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -154,7 +153,7 @@ export const KoproqScreen: React.FC = () => {
       setNoteText('');
       await loadData();
     } catch {
-      Alert.alert('Xatolik', 'Zametka saqlanmadi');
+      showAlert('Xatolik', 'Zametka saqlanmadi', 'danger');
     }
   };
 
@@ -163,7 +162,7 @@ export const KoproqScreen: React.FC = () => {
       await api.delete(`/api/notes/${id}`);
       await loadData();
     } catch {
-      Alert.alert('Xatolik', 'Zametkani o‘chirib bo‘lmadi');
+      showAlert('Xatolik', 'Zametkani o‘chirib bo‘lmadi', 'danger');
     }
   };
 
@@ -178,9 +177,9 @@ export const KoproqScreen: React.FC = () => {
       setOldPw('');
       setNewPw('');
       setPwModal(false);
-      Alert.alert('Tayyor', 'Parol muvaffaqiyatli o‘zgartirildi');
+      showAlert('Tayyor', 'Parol muvaffaqiyatli o‘zgartirildi', 'success');
     } catch (e: any) {
-      Alert.alert('Xatolik', e?.response?.data?.message || 'Parol o‘zgartirilmadi');
+      showAlert('Xatolik', e?.response?.data?.message || 'Parol o‘zgartirilmadi', 'danger');
     }
   };
 
@@ -197,21 +196,22 @@ export const KoproqScreen: React.FC = () => {
       const msg = diag.token
         ? `Ruxsat: OK\nToken saqlandi!\nServer yubordi: ${sent} ta qurilma.\n5 soniyadan keyin fon testi ham keladi — ilovadan chiqib ko‘ring!`
         : `Lokal va 5 soniyalik fon signali rejalashtirildi (ilovadan chiqib ko‘ring).\n\nServer Push token xatosi: ${diag.error || 'noma’lum'}`;
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Bildirishnoma Holati', msg);
+      showAlert('Bildirishnoma Holati', msg, diag.token ? 'success' : 'info');
     } catch {
       const msg = diag.error || 'Server test so‘rovida xatolik';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Bildirishnoma Holati', msg);
+      showAlert('Bildirishnoma Holati', msg, 'warning');
     }
   };
 
   const handleLogout = () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm('Tizimdan chiqishni xohlaysizmi?')) logout();
-      return;
-    }
-    logout();
+    showConfirm({
+      title: 'Tizimdan chiqish',
+      message: 'Tizimdan chiqishni xohlaysizmi?',
+      confirmText: 'Chiqish',
+      cancelText: 'Bekor qilish',
+      destructive: true,
+      onConfirm: logout,
+    });
   };
 
   const initials = (user?.fullName || 'U')

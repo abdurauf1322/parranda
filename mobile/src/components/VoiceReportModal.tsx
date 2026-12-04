@@ -7,7 +7,6 @@ import {
   StyleSheet,
   ActivityIndicator,
   Platform,
-  Alert,
 } from 'react-native';
 import {
   useAudioRecorder,
@@ -18,6 +17,7 @@ import {
 import { Mic, Square, CheckCircle2, RotateCcw, X } from 'lucide-react-native';
 import { api, API_BASE_URL } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { COLORS, CONTAINER_MAX } from '../theme';
 
 interface Props {
@@ -28,6 +28,7 @@ interface Props {
 
 export const VoiceReportModal: React.FC<Props> = ({ visible, onClose, onSaved }) => {
   const { user } = useAuth();
+  const { showAlert } = useDialog();
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -46,8 +47,7 @@ export const VoiceReportModal: React.FC<Props> = ({ visible, onClose, onSaved })
   };
 
   const notify = (t: string, m: string) => {
-    if (Platform.OS === 'web') window.alert(`${t}\n${m}`);
-    else Alert.alert(t, m);
+    showAlert(t, m);
   };
 
   const startRecording = async () => {
