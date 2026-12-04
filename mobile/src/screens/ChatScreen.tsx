@@ -71,17 +71,32 @@ export const ChatScreen: React.FC = () => {
     );
   }, [messages, selectedRecipient, user?.id]);
 
-  const broadcastCount = useMemo(
-    () => messages.filter((m) => !m.recipientId).length,
+  const broadcastMsgs = useMemo(
+    () => messages.filter((m) => !m.recipientId),
     [messages]
   );
+  const broadcastCount = broadcastMsgs.length;
+  const broadcastLastMsg = broadcastMsgs[broadcastMsgs.length - 1];
 
-  const getThreadCount = (empId: number) =>
-    messages.filter(
-      (m) =>
-        (m.senderId === user?.id && m.recipientId === empId) ||
-        (m.senderId === empId && m.recipientId === user?.id)
-    ).length;
+  const getThreadMsgs = useCallback(
+    (empId: number) =>
+      messages.filter(
+        (m) =>
+          (m.senderId === user?.id && m.recipientId === empId) ||
+          (m.senderId === empId && m.recipientId === user?.id)
+      ),
+    [messages, user?.id]
+  );
+
+  const sortedEmployees = useMemo(() => {
+    return [...employees].sort((a, b) => {
+      const aMsgs = getThreadMsgs(a.id);
+      const bMsgs = getThreadMsgs(b.id);
+      const aLastId = aMsgs.length > 0 ? Number(aMsgs[aMsgs.length - 1].id) || 0 : 0;
+      const bLastId = bMsgs.length > 0 ? Number(bMsgs[bMsgs.length - 1].id) || 0 : 0;
+      return bLastId - aLastId;
+    });
+  }, [employees, getThreadMsgs]);
 
   const handleSelectRecipient = (emp: User | null) => {
     setSelectedRecipient(emp);
@@ -241,13 +256,21 @@ export const ChatScreen: React.FC = () => {
             </View>
 
             <FlatList
-              data={[{ id: -1, fullName: 'Hammaga (Umumiy chat)', role: 'all' } as unknown as User, ...employees]}
+              data={[{ id: -1, fullName: 'Hammaga (Umumiy chat)', role: 'all' } as unknown as User, ...sortedEmployees]}
               keyExtractor={(item) => String(item.id)}
-              style={{ maxHeight: 400 }}
+              style={{ maxHeight: 420 }}
               renderItem={({ item }) => {
                 const isAll = item.id === -1;
                 const active = isAll ? !selectedRecipient : selectedRecipient?.id === item.id;
-                const count = isAll ? broadcastCount : getThreadCount(item.id);
+                const threadMsgs = isAll ? broadcastMsgs : getThreadMsgs(item.id);
+                const count = threadMsgs.length;
+                const lastMsg = isAll ? broadcastLastMsg : threadMsgs[threadMsgs.length - 1];
+                const lastPreview = lastMsg
+                  ? `${lastMsg.senderId === user?.id ? 'Siz' : lastMsg.senderName}: ${lastMsg.message}`
+                  : isAll
+                    ? 'Barcha xodimlar (Direktordan tashqari)'
+                    : 'Hali yozishmalar yo‘q';
+                const lastTime = lastMsg?.timestamp?.slice(11, 16) || lastMsg?.timestamp || '';
                 return (
                   <TouchableOpacity
                     style={[styles.listRow, active && styles.listRowActive]}
@@ -259,9 +282,20 @@ export const ChatScreen: React.FC = () => {
                       <Lock size={15} color={COLORS.purple} />
                     )}
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.listName}>{item.fullName}</Text>
-                      <Text style={styles.listRole}>
-                        {isAll ? 'Barcha xodimlar (Direktordan tashqari)' : ROLE_LABELS[item.role] || item.role}
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <Text style={styles.listName} numberOfLines={1}>
+                          {item.fullName}
+                          {!isAll ? ` • ${ROLE_LABELS[item.role] || item.role}` : ''}
+                        </Text>
+                        {!!lastTime && (
+                          <Text style={{ color: COLORS.textDim, fontSize: 10 }}>{lastTime}</Text>
+                        )}
+                      </View>
+                      <Text
+                        style={[styles.listRole, lastMsg && { color: COLORS.textMuted }]}
+                        numberOfLines={1}
+                      >
+                        {lastPreview}
                       </Text>
                     </View>
                     {count > 0 && (
