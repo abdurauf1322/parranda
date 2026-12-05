@@ -34,6 +34,8 @@ export const OmborVaznScreen: React.FC = () => {
   const { user } = useAuth();
   const { showAlert, showConfirm } = useDialog();
   const rc = getRoleConfig(user?.role);
+  const isDirector = user?.role === 'direktor';
+  const userBranch = user?.branchId || 'chortoq';
   const [tab, setTab] = useState<'inventory' | 'weights'>(
     !rc.showInventoryTab || user?.role === 'veterinar' || user?.role === 'statistikachi'
       ? 'weights'
@@ -41,7 +43,7 @@ export const OmborVaznScreen: React.FC = () => {
   );
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [weights, setWeights] = useState<ChickenWeightRecord[]>([]);
-  const [branchFilter, setBranchFilter] = useState('all');
+  const [branchFilter, setBranchFilter] = useState(isDirector ? 'all' : userBranch);
   const [catFilter, setCatFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -65,9 +67,10 @@ export const OmborVaznScreen: React.FC = () => {
 
   const loadData = async () => {
     try {
+      const bq = isDirector ? '' : `?branchId=${encodeURIComponent(userBranch)}`;
       const [invRes, wRes] = await Promise.all([
-        api.get('/api/inventory'),
-        api.get('/api/weights'),
+        api.get(`/api/inventory${bq}`),
+        api.get(`/api/weights${bq}`),
       ]);
       if (Array.isArray(invRes.data)) setInventory(invRes.data);
       if (Array.isArray(wRes.data)) setWeights(wRes.data);
@@ -95,7 +98,7 @@ export const OmborVaznScreen: React.FC = () => {
     }
     try {
       await api.post('/api/inventory', {
-        branchId: branchFilter !== 'all' ? branchFilter : user?.branchId || 'chortoq',
+        branchId: isDirector && branchFilter !== 'all' ? branchFilter : userBranch,
         name: invName.trim(),
         category: invCategory,
         quantity: Number(invQty) || 0,
@@ -148,7 +151,7 @@ export const OmborVaznScreen: React.FC = () => {
     }
     try {
       await api.post('/api/weights', {
-        branchId: branchFilter !== 'all' ? branchFilter : user?.branchId || 'chortoq',
+        branchId: isDirector && branchFilter !== 'all' ? branchFilter : userBranch,
         building: wBuilding.trim() || '1-Bino',
         cageNumber: wCage.trim() || 'Qafas-A1',
         birdAgeDays: Number(wAge) || 30,
@@ -164,8 +167,10 @@ export const OmborVaznScreen: React.FC = () => {
     }
   };
 
+  const effectiveBranch = isDirector ? branchFilter : userBranch;
+
   const filteredInventory = inventory.filter((item) => {
-    if (branchFilter !== 'all' && item.branchId !== branchFilter) return false;
+    if (effectiveBranch !== 'all' && item.branchId !== effectiveBranch) return false;
     if (catFilter !== 'all' && item.category !== catFilter) return false;
     if (searchText.trim() && !item.name.toLowerCase().includes(searchText.trim().toLowerCase())) {
       return false;
@@ -174,7 +179,7 @@ export const OmborVaznScreen: React.FC = () => {
   });
 
   const filteredWeights = weights.filter((w) => {
-    if (branchFilter !== 'all' && w.branchId !== branchFilter) return false;
+    if (effectiveBranch !== 'all' && w.branchId !== effectiveBranch) return false;
     return true;
   });
 
@@ -216,22 +221,24 @@ export const OmborVaznScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Branch filter chips */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-          <View style={styles.filterRow}>
-            {BRANCH_OPTIONS.map((b) => (
-              <TouchableOpacity
-                key={b.id}
-                style={[styles.filterChip, branchFilter === b.id && styles.filterChipActive]}
-                onPress={() => setBranchFilter(b.id)}
-              >
-                <Text style={[styles.filterText, branchFilter === b.id && styles.filterTextActive]}>
-                  {b.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
+        {/* Branch filter chips (Faqat Direktor uchun) */}
+        {isDirector && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+            <View style={styles.filterRow}>
+              {BRANCH_OPTIONS.map((b) => (
+                <TouchableOpacity
+                  key={b.id}
+                  style={[styles.filterChip, branchFilter === b.id && styles.filterChipActive]}
+                  onPress={() => setBranchFilter(b.id)}
+                >
+                  <Text style={[styles.filterText, branchFilter === b.id && styles.filterTextActive]}>
+                    {b.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
+        )}
 
         {tab === 'inventory' && (
           <View style={styles.searchRow}>

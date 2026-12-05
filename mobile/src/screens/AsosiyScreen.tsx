@@ -113,10 +113,12 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       }
 
       if (rc.dashboardMode === 'executive' || rc.dashboardMode === 'operations' || rc.dashboardMode === 'analytics') {
+        const isDir = user.role === 'direktor';
+        const bq = isDir ? '' : `?branchId=${encodeURIComponent(user.branchId || 'chortoq')}`;
         reqs.push(api.get('/api/daily-reports'));
-        reqs.push(api.get('/api/branches'));
-        reqs.push(api.get('/api/inventory'));
-        reqs.push(api.get('/api/weights'));
+        reqs.push(isDir ? api.get('/api/branches') : Promise.resolve({ data: [] }));
+        reqs.push(api.get(`/api/inventory${bq}`));
+        reqs.push(api.get(`/api/weights${bq}`));
       } else if (rc.dashboardMode === 'hr') {
         reqs.push(Promise.resolve({ data: [] }));
         reqs.push(Promise.resolve({ data: [] }));
