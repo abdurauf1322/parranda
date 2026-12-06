@@ -48,6 +48,8 @@ import {
   AttendanceRecord,
   DailyFactoryReport,
   BranchInfo,
+  InventoryItem,
+  ChickenWeightRecord,
   User,
   ROLE_LABELS,
 } from '../types';
@@ -63,6 +65,9 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [reports, setReports] = useState<DailyFactoryReport[]>([]);
   const [branches, setBranches] = useState<BranchInfo[]>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('all');
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [weightRecords, setWeightRecords] = useState<ChickenWeightRecord[]>([]);
   const [lowStockCount, setLowStockCount] = useState(0);
   const [avgWeightGrams, setAvgWeightGrams] = useState(0);
   const [attendanceToday, setAttendanceToday] = useState<string | null>(null);
@@ -160,13 +165,17 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         if (Array.isArray(rRes.data)) setReports(rRes.data);
         if (Array.isArray(bRes.data)) setBranches(bRes.data);
         if (Array.isArray(iRes.data)) {
+          setInventoryItems(iRes.data);
           setLowStockCount(
             iRes.data.filter((i: any) => i.minThreshold != null && i.quantity <= i.minThreshold).length
           );
         }
-        if (Array.isArray(wRes.data) && wRes.data.length > 0) {
-          const sum = wRes.data.reduce((acc: number, w: any) => acc + (Number(w.avgWeightGrams) || 0), 0);
-          setAvgWeightGrams(Math.round(sum / wRes.data.length));
+        if (Array.isArray(wRes.data)) {
+          setWeightRecords(wRes.data);
+          if (wRes.data.length > 0) {
+            const sum = wRes.data.reduce((acc: number, w: any) => acc + (Number(w.avgWeightGrams) || 0), 0);
+            setAvgWeightGrams(Math.round(sum / wRes.data.length));
+          }
         }
       }
 
@@ -394,59 +403,197 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       </ScrollView>
 
       {/* MODE 1: EXECUTIVE (Faqat Direktor — Strategik Nazorat & Audit) */}
-      {rc.dashboardMode === 'executive' && (
-        <View style={{ gap: 12 }}>
-          <View style={styles.kpiGrid}>
-            <View style={[styles.kpiCard, CARD_SHADOW]}>
-              <Building2 size={18} color={COLORS.purple} />
-              <Text style={styles.kpiValue}>
-                {branches.reduce((s, b) => s + (b.currentBirds || 0), 0).toLocaleString()}
-              </Text>
-              <Text style={styles.kpiLabel}>Jami Qushlar (5 filial)</Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.kpiCard, CARD_SHADOW]}
-              onPress={() => navigation.navigate('Topshiriqlar')}
-            >
-              <CheckSquare size={18} color={COLORS.amber} />
-              <Text style={styles.kpiValue}>{pendingEvalCount}</Text>
-              <Text style={styles.kpiLabel}>Baholash Kutilmoqda</Text>
-            </TouchableOpacity>
-            <View style={[styles.kpiCard, CARD_SHADOW]}>
-              <Users size={18} color={COLORS.primary} />
-              <Text style={styles.kpiValue}>{attendanceList.length} / {allUsers.length || 13}</Text>
-              <Text style={styles.kpiLabel}>Bugungi Davomat</Text>
-            </View>
-            <View style={[styles.kpiCard, CARD_SHADOW]}>
-              <AlertTriangle size={18} color={lowStockCount > 0 ? COLORS.danger : COLORS.primary} />
-              <Text style={[styles.kpiValue, lowStockCount > 0 && { color: COLORS.danger }]}>
-                {lowStockCount}
-              </Text>
-              <Text style={styles.kpiLabel}>Kam Qolgan Zahira</Text>
-            </View>
-          </View>
+      {rc.dashboardMode === 'executive' && (() => {
+        const activeBranches =
+          selectedBranchId === 'all'
+            ? branches
+            : branches.filter((b) => b.branchId === selectedBranchId);
+        const activeInventory =
+          selectedBranchId === 'all'
+            ? inventoryItems
+            : inventoryItems.filter((i) => i.branchId === selectedBranchId);
+        const activeWeights =
+          selectedBranchId === 'all'
+            ? weightRecords
+            : weightRecords.filter((w) => w.branchId === selectedBranchId);
+        const execLowStock = activeInventory.filter(
+          (i) => i.minThreshold != null && i.quantity <= i.minThreshold
+        ).length;
+        const selectedBranchObj =
+          selectedBranchId !== 'all'
+            ? branches.find((b) => b.branchId === selectedBranchId)
+            : undefined;
+        const branchAvgWeight =
+          activeWeights.length > 0
+            ? Math.round(
+                activeWeights.reduce((acc, w) => acc + (Number(w.avgWeightGrams) || 0), 0) /
+                  activeWeights.length
+              )
+            : 0;
 
-          <View style={[styles.sectionCard, CARD_SHADOW]}>
-            <View style={styles.secHeader}>
-              <Building2 size={16} color={COLORS.purple} />
-              <Text style={styles.sectionTitle}>FILIALLAR AUDITI ({branches.length})</Text>
+        return (
+          <View style={{ gap: 12 }}>
+            {/* Filial tanlash paneli (Faqat Direktor) */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.pillsRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.pill,
+                    selectedBranchId === 'all' && {
+                      borderColor: COLORS.amber,
+                      backgroundColor: COLORS.amberSoft,
+                    },
+                  ]}
+                  onPress={() => setSelectedBranchId('all')}
+                >
+                  <Building2
+                    size={14}
+                    color={selectedBranchId === 'all' ? COLORS.amber : COLORS.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.pillText,
+                      selectedBranchId === 'all' && { color: COLORS.amber },
+                    ]}
+                  >
+                    Barcha filiallar ({branches.length})
+                  </Text>
+                </TouchableOpacity>
+                {branches.map((b) => {
+                  const active = selectedBranchId === b.branchId;
+                  return (
+                    <TouchableOpacity
+                      key={b.branchId}
+                      style={[
+                        styles.pill,
+                        active && {
+                          borderColor: COLORS.purple,
+                          backgroundColor: 'rgba(167, 139, 250, 0.16)',
+                        },
+                      ]}
+                      onPress={() => setSelectedBranchId(b.branchId)}
+                    >
+                      <Text
+                        style={[
+                          styles.pillText,
+                          active && { color: COLORS.purple },
+                        ]}
+                      >
+                        {b.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+
+            <View style={styles.kpiGrid}>
+              <View style={[styles.kpiCard, CARD_SHADOW]}>
+                <Building2 size={18} color={COLORS.purple} />
+                <Text style={styles.kpiValue}>
+                  {activeBranches.reduce((s, b) => s + (b.currentBirds || 0), 0).toLocaleString()}
+                </Text>
+                <Text style={styles.kpiLabel}>
+                  {selectedBranchObj ? `${selectedBranchObj.name} qushlari` : `Jami Qushlar (${branches.length} filial)`}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={[styles.kpiCard, CARD_SHADOW]}
+                onPress={() => navigation.navigate('Topshiriqlar')}
+              >
+                <CheckSquare size={18} color={COLORS.amber} />
+                <Text style={styles.kpiValue}>{pendingEvalCount}</Text>
+                <Text style={styles.kpiLabel}>Baholash Kutilmoqda</Text>
+              </TouchableOpacity>
+              <View style={[styles.kpiCard, CARD_SHADOW]}>
+                <Users size={18} color={COLORS.primary} />
+                <Text style={styles.kpiValue}>{attendanceList.length} / {allUsers.length || 13}</Text>
+                <Text style={styles.kpiLabel}>Bugungi Davomat</Text>
+              </View>
+              <View style={[styles.kpiCard, CARD_SHADOW]}>
+                <AlertTriangle size={18} color={execLowStock > 0 ? COLORS.danger : COLORS.primary} />
+                <Text style={[styles.kpiValue, execLowStock > 0 && { color: COLORS.danger }]}>
+                  {execLowStock}
+                </Text>
+                <Text style={styles.kpiLabel}>
+                  {selectedBranchObj ? 'Filialda kam zahira' : 'Kam Qolgan Zahira'}
+                </Text>
+              </View>
             </View>
-            {branches.map((b) => (
-              <View key={b.branchId} style={styles.listRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.listTitle}>{b.name}</Text>
-                  <Text style={styles.listSub}>
-                    Mas’ul: {b.managerName} • Reja: {b.dailyEggTarget.toLocaleString()} tuxum
+
+            {selectedBranchObj && (
+              <View style={[styles.sectionCard, CARD_SHADOW, { borderColor: 'rgba(167, 139, 250, 0.45)' }]}>
+                <View style={styles.secHeader}>
+                  <Building2 size={16} color={COLORS.purple} />
+                  <Text style={styles.sectionTitle}>
+                    {selectedBranchObj.name.toUpperCase()} — TAFSILOTLAR
                   </Text>
                 </View>
-                <View style={styles.greenPill}>
-                  <Text style={styles.greenPillText}>{b.currentBirds.toLocaleString()} qush</Text>
-                </View>
+                <Text style={styles.listSub}>
+                  Manzil: {selectedBranchObj.location} • Mas’ul: {selectedBranchObj.managerName}
+                </Text>
+                <Text style={[styles.listSub, { marginTop: 4 }]}>
+                  Sig‘im: {selectedBranchObj.currentBirds.toLocaleString()} / {selectedBranchObj.birdCapacity.toLocaleString()} qush • Kunlik reja: {selectedBranchObj.dailyEggTarget.toLocaleString()} tuxum
+                </Text>
+                <Text style={[styles.listSub, { marginTop: 4, color: COLORS.sky }]}>
+                  Ombor: {activeInventory.length} ta mahsulot ({execLowStock} ta kam) • Vazn o‘lchovi: {activeWeights.length} ta ({branchAvgWeight} g o‘rtacha)
+                </Text>
+                {activeInventory.slice(0, 5).map((item) => (
+                  <View key={String(item.id)} style={styles.listRow}>
+                    <Text style={[styles.listTitle, { flex: 1 }]}>{item.name}</Text>
+                    <Text
+                      style={{
+                        color:
+                          item.minThreshold != null && item.quantity <= item.minThreshold
+                            ? COLORS.danger
+                            : COLORS.primary,
+                        fontWeight: '700',
+                        fontSize: 12,
+                      }}
+                    >
+                      {item.quantity} {item.unit}
+                    </Text>
+                  </View>
+                ))}
               </View>
-            ))}
+            )}
+
+            <View style={[styles.sectionCard, CARD_SHADOW]}>
+              <View style={styles.secHeader}>
+                <Building2 size={16} color={COLORS.purple} />
+                <Text style={styles.sectionTitle}>FILIALLAR AUDITI ({branches.length})</Text>
+              </View>
+              {branches.map((b) => {
+                const isSelected = selectedBranchId === b.branchId;
+                return (
+                  <TouchableOpacity
+                    key={b.branchId}
+                    style={[
+                      styles.listRow,
+                      isSelected && {
+                        backgroundColor: 'rgba(167, 139, 250, 0.12)',
+                        borderRadius: 10,
+                        paddingHorizontal: 8,
+                      },
+                    ]}
+                    onPress={() => setSelectedBranchId(isSelected ? 'all' : b.branchId)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.listTitle}>{b.name}</Text>
+                      <Text style={styles.listSub}>
+                        Mas’ul: {b.managerName} • Reja: {b.dailyEggTarget.toLocaleString()} tuxum
+                      </Text>
+                    </View>
+                    <View style={styles.greenPill}>
+                      <Text style={styles.greenPillText}>{b.currentBirds.toLocaleString()} qush</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
-        </View>
-      )}
+        );
+      })()}
 
       {/* MODE 1B: OPERATIONS (Faqat Ish Boshqaruvchi — Sexlar Nazorati & Taqsimot) */}
       {rc.dashboardMode === 'operations' && (
