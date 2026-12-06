@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
-import { Home, CheckSquare, Boxes, MessageSquare, Menu } from 'lucide-react-native';
+import { Home, CheckSquare, Boxes, MessageSquare, Menu, ChevronLeft, ChevronRight } from 'lucide-react-native';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { DialogProvider } from './src/context/DialogContext';
@@ -31,6 +31,7 @@ function MainTabs({
   const { user } = useAuth();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const rc = getRoleConfig(user?.role);
   const allowed = rc.allowedTabs;
 
@@ -56,27 +57,57 @@ function MainTabs({
         {isWide && (
           <View
             style={{
-              width: 224,
+              width: sidebarCollapsed ? 68 : 224,
               backgroundColor: COLORS.surface,
               borderRightWidth: 1,
               borderRightColor: COLORS.border,
-              paddingVertical: 16,
-              paddingHorizontal: 12,
+              paddingVertical: 14,
+              paddingHorizontal: sidebarCollapsed ? 10 : 12,
               gap: 6,
             }}
           >
-            <Text
+            <View
               style={{
-                color: COLORS.textDim,
-                fontSize: 10,
-                fontWeight: '800',
-                letterSpacing: 0.8,
-                paddingHorizontal: 10,
-                marginBottom: 4,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: sidebarCollapsed ? 'center' : 'space-between',
+                paddingHorizontal: sidebarCollapsed ? 0 : 8,
+                marginBottom: 6,
               }}
             >
-              BO‘LIMLAR
-            </Text>
+              {!sidebarCollapsed && (
+                <Text
+                  style={{
+                    color: COLORS.textDim,
+                    fontSize: 10,
+                    fontWeight: '800',
+                    letterSpacing: 0.8,
+                  }}
+                >
+                  BO‘LIMLAR
+                </Text>
+              )}
+              <TouchableOpacity
+                onPress={() => setSidebarCollapsed((v) => !v)}
+                activeOpacity={0.8}
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 8,
+                  backgroundColor: COLORS.bg,
+                  borderWidth: 1,
+                  borderColor: COLORS.borderStrong,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {sidebarCollapsed ? (
+                  <ChevronRight color={COLORS.textMuted} size={16} />
+                ) : (
+                  <ChevronLeft color={COLORS.textMuted} size={16} />
+                )}
+              </TouchableOpacity>
+            </View>
             {sidebarItems.map(({ key, label, Icon }) => {
               const active = activeTab === key;
               return (
@@ -87,9 +118,10 @@ function MainTabs({
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
+                    justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
                     gap: 11,
                     paddingVertical: 12,
-                    paddingHorizontal: 12,
+                    paddingHorizontal: sidebarCollapsed ? 0 : 12,
                     borderRadius: 12,
                     backgroundColor: active ? 'rgba(34, 197, 94, 0.14)' : 'transparent',
                     borderWidth: 1,
@@ -97,15 +129,17 @@ function MainTabs({
                   }}
                 >
                   <Icon color={active ? COLORS.primary : COLORS.textDim} size={19} />
-                  <Text
-                    style={{
-                      color: active ? COLORS.primary : COLORS.textMuted,
-                      fontSize: 14,
-                      fontWeight: active ? '800' : '600',
-                    }}
-                  >
-                    {label}
-                  </Text>
+                  {!sidebarCollapsed && (
+                    <Text
+                      style={{
+                        color: active ? COLORS.primary : COLORS.textMuted,
+                        fontSize: 14,
+                        fontWeight: active ? '800' : '600',
+                      }}
+                    >
+                      {label}
+                    </Text>
+                  )}
                 </TouchableOpacity>
               );
             })}
