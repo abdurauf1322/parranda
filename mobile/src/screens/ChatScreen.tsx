@@ -19,6 +19,8 @@ import { useAuth } from '../context/AuthContext';
 import { ChatMessage, User, ROLE_LABELS } from '../types';
 import { COLORS, CONTAINER_MAX } from '../theme';
 
+const DIRECTOR_ALLOWED_ROLES = ['kadrlar', 'statistikachi', 'ish_boshqaruvchi'];
+
 export const ChatScreen: React.FC = () => {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -33,6 +35,7 @@ export const ChatScreen: React.FC = () => {
   const hasAutoSelectedRef = useRef(false);
 
   const isDirector = user?.role === 'direktor';
+  const canChatWithDirector = DIRECTOR_ALLOWED_ROLES.includes(user?.role || '');
   const seenStorageKey = user ? `@uychi_chat_last_seen_${user.id}` : null;
 
   // Load persisted read state
@@ -46,7 +49,7 @@ export const ChatScreen: React.FC = () => {
   }, [seenStorageKey]);
 
   const loadChat = useCallback(async () => {
-    if (!user || user.role === 'direktor') return;
+    if (!user) return;
     const [chatRes, usersRes] = await Promise.allSettled([
       api.get(`/api/chat?userId=${user.id}&role=${user.role}`),
       api.get('/api/auth/users'),
@@ -60,28 +63,38 @@ export const ChatScreen: React.FC = () => {
       setMessages(loadedMsgs);
     }
     if (usersRes.status === 'fulfilled' && Array.isArray(usersRes.value.data)) {
-      loadedEmps = usersRes.value.data.filter(
-        (u: User) => u.role !== 'direktor' && u.id !== user.id
-      );
+      loadedEmps = usersRes.value.data.filter((u: User) => {
+        if (u.id === user.id) return false;
+        if (user.role === 'direktor') {
+          return DIRECTOR_ALLOWED_ROLES.includes(u.role);
+        }
+        if (canChatWithDirector) {
+          return true; // Kadrlar, Statistikachi, Ish boshqaruvchi Direktor bilan ham yoza oladi
+        }
+        return u.role !== 'direktor'; // Qolgan rollar Direktorga yoza olmaydi
+      });
       setEmployees(loadedEmps);
     }
 
     // Auto-select the latest incoming sender's chat on initial entry
-    if (!hasAutoSelectedRef.current && loadedMsgs.length > 0) {
+    if (!hasAutoSelectedRef.current) {
       const incoming = loadedMsgs.filter((m) => m.senderId !== user.id);
       const latest = incoming[incoming.length - 1] || loadedMsgs[loadedMsgs.length - 1];
       if (latest) {
         if (latest.recipientId) {
           const peerId = latest.senderId === user.id ? latest.recipientId : latest.senderId;
-          const peer = loadedEmps.find((e) => e.id === peerId) || null;
+          const peer = loadedEmps.find((e) => e.id === peerId) || (user.role === 'direktor' ? loadedEmps[0] || null : null);
           setSelectedRecipient(peer);
         } else {
-          setSelectedRecipient(null);
+          setSelectedRecipient(user.role === 'direktor' ? loadedEmps[0] || null : null);
         }
+        hasAutoSelectedRef.current = true;
+      } else if (user.role === 'direktor' && loadedEmps.length > 0) {
+        setSelectedRecipient(loadedEmps[0]);
         hasAutoSelectedRef.current = true;
       }
     }
-  }, [user]);
+  }, [user, canChatWithDirector]);
 
   useFocusEffect(
     useCallback(() => {
@@ -97,14 +110,14 @@ export const ChatScreen: React.FC = () => {
   // Telegram-style per-thread message filtering
   const visibleMessages = useMemo(() => {
     if (!selectedRecipient) {
-      return messages.filter((m) => !m.recipientId);
+      return isDirector ? [] : messages.filter((m) => !m.recipientId);
     }
     return messages.filter(
       (m) =>
         (m.senderId === user?.id && m.recipientId === selectedRecipient.id) ||
         (m.senderId === selectedRecipient.id && m.recipientId === user?.id)
     );
-  }, [messages, selectedRecipient, user?.id]);
+  }, [messages, selectedRecipient, user?.id, isDirector]);
 
   // Mark currently open thread as read whenever messages or active thread changes
   useEffect(() => {
@@ -145,8 +158,8 @@ export const ChatScreen: React.FC = () => {
   );
 
   const broadcastUnread = useMemo(
-    () => (selectedRecipient ? getUnreadCount('all', broadcastMsgs) : 0),
-    [selectedRecipient, getUnreadCount, broadcastMsgs]
+    () => (!isDirector && selectedRecipient ? getUnreadCount('all', broadcastMsgs) : 0),
+    [isDirector, selectedRecipient, getUnreadCount, broadcastMsgs]
   );
 
   // Build list of other threads with unread messages for the top unread bar
@@ -198,7 +211,8 @@ export const ChatScreen: React.FC = () => {
   };
 
   const handleSend = async () => {
-    if (!text.trim() || !user || isDirector) return;
+    if (!text.trim() || !user) return;
+    if (isDirector && !selectedRecipient) return;
     const msgText = text.trim();
     setText('');
     try {
@@ -219,16 +233,6 @@ export const ChatScreen: React.FC = () => {
       console.warn('Xabar yuborishda xatolik:', e);
     }
   };
-
-  if (isDirector) {
-    return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
-        <Text style={{ color: COLORS.textMuted, fontSize: 15, fontWeight: '700' }}>
-          Direktor uchun Chat bo‘limi o‘chirilgan.
-        </Text>
-      </View>
-    );
-  }
 
   return (
     <KeyboardAvoidingView
@@ -376,7 +380,11 @@ export const ChatScreen: React.FC = () => {
             </View>
 
             <FlatList
-              data={[{ id: -1, fullName: 'Hammaga (Umumiy chat)', role: 'all' } as unknown as User, ...sortedEmployees]}
+              data={
+                isDirector
+                  ? sortedEmployees
+                  : [{ id: -1, fullName: 'Hammaga (Umumiy chat)', role: 'all' } as unknown as User, ...sortedEmployees]
+              }
               keyExtractor={(item) => String(item.id)}
               style={{ maxHeight: 420 }}
               renderItem={({ item }) => {

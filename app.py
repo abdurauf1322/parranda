@@ -583,16 +583,29 @@ def delete_weight_record(wid):
 # 8. GENERAL CHAT & MESSAGES
 # -------------------------------------------------------------
 
+DIRECTOR_CHAT_ROLES = ('kadrlar', 'statistikachi', 'ish_boshqaruvchi')
+
+
 @app.route('/api/chat', methods=['GET'])
 def get_chat_messages():
     viewer_role = (request.args.get('role') or session.get('role') or '').strip()
-    if viewer_role == 'direktor':
-        return jsonify({'error': 'Direktor uchun Chat o‘chirilgan'}), 403
-
     raw_user_id = request.args.get('userId') or session.get('user_id')
     peer_id = request.args.get('peerId')
     query = ChatMessageModel.query
-    if raw_user_id:
+
+    if viewer_role == 'direktor':
+        # Direktor faqat Kadrlar, Statistikachi va Ish boshqaruvchi bilan 1-on-1 yozishmalarni ko'radi
+        if not raw_user_id:
+            return jsonify([])
+        try:
+            uid = int(raw_user_id)
+        except (TypeError, ValueError):
+            return jsonify([])
+        query = query.filter(
+            ((ChatMessageModel.sender_id == uid) & (ChatMessageModel.recipient_role.in_(DIRECTOR_CHAT_ROLES)))
+            | ((ChatMessageModel.recipient_id == uid) & (ChatMessageModel.sender_role.in_(DIRECTOR_CHAT_ROLES)))
+        )
+    elif raw_user_id:
         try:
             uid = int(raw_user_id)
             if peer_id == 'all':
@@ -623,9 +636,6 @@ def get_chat_messages():
 def send_chat_message():
     data = request.get_json() or {}
     sender_role = (data.get('senderRole') or session.get('role') or 'ishchi').strip()
-    if sender_role == 'direktor':
-        return jsonify({'error': 'Direktor uchun Chat o‘chirilgan'}), 403
-
     sender_id = data.get('senderId') or session.get('user_id')
     sender_name = data.get('senderName', 'Xodim')
     message_text = (data.get('message') or '').strip()
@@ -641,8 +651,10 @@ def send_chat_message():
             recipient_id = int(raw_recipient_id)
             rec_user = User.query.get(recipient_id)
             if rec_user:
-                if rec_user.role == 'direktor':
-                    return jsonify({'error': 'Direktorga chat orqali yozib bo‘lmaydi'}), 403
+                if rec_user.role == 'direktor' and sender_role not in DIRECTOR_CHAT_ROLES:
+                    return jsonify({'error': 'Direktorga faqat Kadrlar, Statistikachi va Ish boshqaruvchi yoza oladi'}), 403
+                if sender_role == 'direktor' and rec_user.role not in DIRECTOR_CHAT_ROLES:
+                    return jsonify({'error': 'Direktor faqat Kadrlar, Statistikachi va Ish boshqaruvchiga yoza oladi'}), 403
                 recipient_name = rec_user.full_name
                 recipient_role = rec_user.role
             else:
@@ -650,6 +662,9 @@ def send_chat_message():
                 recipient_role = data.get('recipientRole')
         except (TypeError, ValueError):
             recipient_id = None
+
+    if sender_role == 'direktor' and not recipient_id:
+        return jsonify({'error': 'Direktor umumiy chatga yozolmaydi'}), 403
 
     msg = ChatMessageModel(
         sender_id=int(sender_id) if sender_id else None,
