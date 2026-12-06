@@ -137,10 +137,59 @@ def api_login():
     })
 
 
+KADRLAR_CREATABLE_ROLES = ('ish_boshqaruvchi',)
+ISH_BOSHQARUVCHI_CREATABLE_ROLES = (
+    'slesar', 'tuxumchi', 'veterinar', 'elektrik',
+    'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik'
+)
+
+
 @app.route('/api/auth/users', methods=['GET'])
 def get_all_users():
     users = User.query.filter_by(is_active=True).all()
     return jsonify([u.to_dict() for u in users])
+
+
+@app.route('/api/auth/users', methods=['POST'])
+def create_user_by_role():
+    data = request.get_json() or {}
+    creator_role = (data.get('creatorRole') or session.get('role') or '').strip()
+
+    if creator_role == 'kadrlar':
+        allowed_roles = KADRLAR_CREATABLE_ROLES
+    elif creator_role == 'ish_boshqaruvchi':
+        allowed_roles = ISH_BOSHQARUVCHI_CREATABLE_ROLES
+    else:
+        return jsonify({'error': 'Sizda yangi xodim qo‘shish huquqi yo‘q'}), 403
+
+    target_role = (data.get('role') or '').strip()
+    if target_role not in allowed_roles:
+        return jsonify({'error': 'Siz ushbu lavozim uchun odam qo‘sha olmaysiz'}), 403
+
+    full_name = (data.get('fullName') or '').strip()
+    username = (data.get('username') or '').strip().lower()
+    password = (data.get('password') or '12345').strip() or '12345'
+    phone = (data.get('phone') or '').strip() or None
+    branch_id = (data.get('branchId') or session.get('branch_id') or 'chortoq').strip()
+
+    if not full_name or not username:
+        return jsonify({'error': 'F.I.Sh va login kiritilishi shart'}), 400
+
+    if User.query.filter_by(username=username).first():
+        return jsonify({'error': f'"{username}" logini allaqachon mavjud'}), 409
+
+    u = User(
+        username=username,
+        full_name=full_name,
+        role=target_role,
+        phone=phone,
+        branch_id=branch_id,
+        is_active=True,
+    )
+    u.set_password(password)
+    db.session.add(u)
+    db.session.commit()
+    return jsonify({'success': True, 'user': u.to_dict()}), 201
 
 
 @app.route('/api/auth/change-password', methods=['POST'])

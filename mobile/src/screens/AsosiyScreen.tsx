@@ -35,6 +35,7 @@ import { api } from '../services/api';
 import { VoiceReportModal } from '../components/VoiceReportModal';
 import { QorovulAlarmCard } from '../components/QorovulAlarmCard';
 import { TuxumManagerPlanCard } from '../components/TuxumManagerPlanCard';
+import { AddEmployeeCard } from '../components/AddEmployeeCard';
 import { TuxumchiScreen } from './TuxumchiScreen';
 import {
   scheduleLocalMilestoneNotifications,
@@ -616,6 +617,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             </View>
           </View>
           <TuxumManagerPlanCard />
+          <AddEmployeeCard onAdded={loadData} />
         </View>
       )}
 
@@ -629,6 +631,7 @@ export const AsosiyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       {/* MODE 2: HR (Kadrlar) */}
       {rc.dashboardMode === 'hr' && (
         <View style={{ gap: 12 }}>
+          <AddEmployeeCard onAdded={loadData} />
           <View style={styles.kpiGrid}>
             <View style={[styles.kpiCard, CARD_SHADOW]}>
               <Users size={18} color={COLORS.primary} />
