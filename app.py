@@ -359,10 +359,25 @@ def reset_milestones():
 @app.route('/api/tasks', methods=['GET'])
 def get_tasks():
     role_filter = request.args.get('role')
-    viewer_role = request.args.get('viewerRole') or session.get('role')
+    viewer_role = (request.args.get('viewerRole') or session.get('role') or '').strip()
+    viewer_name = (request.args.get('viewerName') or session.get('full_name') or '').strip()
     query = Task.query
-    if viewer_role and viewer_role not in ('direktor', 'ish_boshqaruvchi'):
+    if viewer_role in ('direktor', 'ish_boshqaruvchi'):
+        # Rahbarlar boshqa xodimlarning shaxsiy eslatmalarini ko'rmaydi, faqat rahbarlar bergan topshiriqlar va o'z eslatmalarini ko'radi
+        query = query.filter(
+            (Task.assigned_by_role.is_(None))
+            | (Task.assigned_by_role != Task.assigned_to_role)
+            | ((Task.assigned_to_role == viewer_role) & (Task.assigned_by_name == viewer_name if viewer_name else True))
+        )
+        if role_filter and role_filter != 'all':
+            query = query.filter_by(assigned_to_role=role_filter)
+    elif viewer_role:
         query = query.filter_by(assigned_to_role=viewer_role)
+        if viewer_name:
+            query = query.filter(
+                (Task.assigned_by_role != Task.assigned_to_role)
+                | (Task.assigned_by_name == viewer_name)
+            )
     elif role_filter and role_filter != 'all':
         query = query.filter_by(assigned_to_role=role_filter)
     tasks = query.order_by(Task.id.desc()).all()

@@ -18,7 +18,7 @@ import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import { getRoleConfig } from '../config/roleConfig';
-import { TaskItem, ROLE_LABELS } from '../types';
+import { TaskItem, User, ROLE_LABELS } from '../types';
 import { COLORS, CONTAINER_MAX, CARD_SHADOW } from '../theme';
 
 export const TopshiriqlarScreen: React.FC = () => {
@@ -35,6 +35,8 @@ export const TopshiriqlarScreen: React.FC = () => {
   const [building, setBuilding] = useState('1-Bino');
   const [dueTime, setDueTime] = useState('12:00');
   const [role, setRole] = useState('slesar');
+  const [assigneeName, setAssigneeName] = useState('');
+  const [staffList, setStaffList] = useState<User[]>([]);
 
   const [evalTask, setEvalTask] = useState<TaskItem | null>(null);
   const [score, setScore] = useState(5);
@@ -42,19 +44,29 @@ export const TopshiriqlarScreen: React.FC = () => {
 
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
 
-  const loadTasks = async () => {
+  const loadTasks = useCallback(async () => {
+    if (!user) return;
     try {
-      const res = await api.get(`/api/tasks?viewerRole=${user?.role || 'slesar'}`);
-      if (Array.isArray(res.data)) setTasks(res.data);
+      const reqs: Promise<any>[] = [
+        api.get(
+          `/api/tasks?viewerRole=${encodeURIComponent(user.role)}&viewerName=${encodeURIComponent(user.fullName || '')}`
+        ),
+      ];
+      if (rc.canAssignTasks) {
+        reqs.push(api.get('/api/auth/users'));
+      }
+      const [tRes, uRes] = await Promise.all(reqs);
+      if (Array.isArray(tRes.data)) setTasks(tRes.data);
+      if (uRes && Array.isArray(uRes.data)) setStaffList(uRes.data);
     } catch (e) {
       console.warn('Topshiriqlar yuklashda xatolik:', e);
     }
-  };
+  }, [user?.id, user?.role, user?.fullName, rc.canAssignTasks]);
 
   useFocusEffect(
     useCallback(() => {
       loadTasks();
-    }, [])
+    }, [loadTasks])
   );
 
   const onRefresh = async () => {
@@ -78,13 +90,17 @@ export const TopshiriqlarScreen: React.FC = () => {
       return;
     }
     const targetRole = rc.canAssignTasks ? role : (user?.role || 'slesar');
-    const isSelf = targetRole === user?.role && (!rc.canAssignTasks || targetRole === 'direktor' || targetRole === 'ish_boshqaruvchi');
+    const isSelf = !rc.canAssignTasks || (targetRole === user?.role && (!assigneeName || assigneeName === user?.fullName));
+    const chosenStaff = staffList.find((s) => s.role === targetRole);
+    const resolvedName = isSelf
+      ? (user?.fullName || ROLE_LABELS[targetRole] || targetRole)
+      : (assigneeName || chosenStaff?.fullName || ROLE_LABELS[targetRole] || targetRole);
     try {
       await api.post('/api/tasks', {
         title: title.trim(),
         description: desc.trim(),
         assignedToRole: targetRole,
-        assignedToName: isSelf ? (user?.fullName || ROLE_LABELS[targetRole] || targetRole) : (ROLE_LABELS[targetRole] || targetRole),
+        assignedToName: resolvedName,
         assignedByName: user?.fullName || 'Mobil ilova',
         assignedByRole: user?.role || 'ish_boshqaruvchi',
         building: building.trim() || '1-Bino',
@@ -155,6 +171,12 @@ export const TopshiriqlarScreen: React.FC = () => {
   };
 
   const filtered = tasks.filter((t) => {
+    if (!rc.canAssignTasks) {
+      if (t.assignedToRole !== user?.role) return false;
+      if (t.assignedByRole === t.assignedToRole && user?.fullName && t.assignedByName !== user.fullName) {
+        return false;
+      }
+    }
     if (roleFilter !== 'all' && t.assignedToRole !== roleFilter) return false;
     const isDone = t.status === 'bajarildi' || t.status === 'tasdiqlandi';
     if (filter === 'pending') return !isDone;
@@ -171,13 +193,16 @@ export const TopshiriqlarScreen: React.FC = () => {
           <TouchableOpacity
             style={styles.addBtn}
             onPress={() => {
-              setRole(user?.role || 'slesar');
+              const defaultRole = rc.canAssignTasks ? 'slesar' : (user?.role || 'slesar');
+              setRole(defaultRole);
+              const staff = staffList.find((s) => s.role === defaultRole);
+              setAssigneeName(rc.canAssignTasks ? (staff?.fullName || '') : (user?.fullName || ''));
               setModalOpen(true);
             }}
           >
             <Plus size={16} color="#090E1A" strokeWidth={2.5} />
             <Text style={styles.addBtnText}>
-              {rc.canAssignTasks ? 'Yangi' : 'O‘zimga vazifa'}
+              {rc.canAssignTasks ? 'Yangi' : 'O‘zimga eslatma'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -340,7 +365,13 @@ export const TopshiriqlarScreen: React.FC = () => {
       <Modal visible={modalOpen || !!editingTask} transparent animationType="slide">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{editingTask ? 'Topshiriqni Tahrirlash' : 'Yangi Topshiriq'}</Text>
+            <Text style={styles.modalTitle}>
+              {editingTask
+                ? 'Topshiriqni Tahrirlash'
+                : rc.canAssignTasks
+                  ? 'Yangi Topshiriq'
+                  : 'O‘zimga Shaxsiy Eslatma'}
+            </Text>
             <TextInput
               style={styles.input}
               placeholder="Topshiriq sarlavhasi"
@@ -376,17 +407,30 @@ export const TopshiriqlarScreen: React.FC = () => {
               <>
                 <Text style={styles.label}>Kimga biriktiriladi:</Text>
                 <View style={styles.rolesWrap}>
-                  {['slesar', 'tuxumchi', 'veterinar', 'elektrik', 'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik', 'ish_boshqaruvchi', 'direktor'].map((r) => (
-                    <TouchableOpacity
-                      key={r}
-                      style={[styles.roleChip, role === r && styles.roleChipActive]}
-                      onPress={() => setRole(r)}
-                    >
-                      <Text style={[styles.roleChipText, role === r && { color: '#090E1A' }]}>
-                        {ROLE_LABELS[r] || r}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  {(staffList.length > 0
+                    ? staffList
+                    : ['slesar', 'tuxumchi', 'veterinar', 'elektrik', 'haydovchi_tuxum', 'haydovchi_yem', 'qorovul', 'oshpaz', 'tozalik', 'ish_boshqaruvchi', 'direktor'].map((r, idx) => ({
+                        id: idx,
+                        fullName: ROLE_LABELS[r] || r,
+                        role: r,
+                      }))
+                  ).map((emp) => {
+                    const active = role === emp.role && (!assigneeName || assigneeName === emp.fullName);
+                    return (
+                      <TouchableOpacity
+                        key={`${emp.role}-${emp.id}`}
+                        style={[styles.roleChip, active && styles.roleChipActive]}
+                        onPress={() => {
+                          setRole(emp.role);
+                          setAssigneeName(emp.fullName);
+                        }}
+                      >
+                        <Text style={[styles.roleChipText, active && { color: '#090E1A' }]}>
+                          {emp.fullName} ({ROLE_LABELS[emp.role] || emp.role})
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </>
             )}
