@@ -108,6 +108,8 @@ def api_login():
     user = User.query.filter_by(username=username).first()
     if not user or not user.check_password(password):
         return jsonify({'success': False, 'message': 'Login yoki parol noto\'g\'ri'}), 401
+    if not user.is_active:
+        return jsonify({'success': False, 'message': 'Akkauntingiz faolsizlantirilgan'}), 403
 
     session['user_id'] = user.id
     session['username'] = user.username
@@ -146,7 +148,11 @@ ISH_BOSHQARUVCHI_CREATABLE_ROLES = (
 
 @app.route('/api/auth/users', methods=['GET'])
 def get_all_users():
-    users = User.query.filter_by(is_active=True).all()
+    include_inactive = request.args.get('includeInactive') == '1'
+    query = User.query
+    if not include_inactive:
+        query = query.filter_by(is_active=True)
+    users = query.order_by(User.id.asc()).all()
     return jsonify([u.to_dict() for u in users])
 
 
@@ -190,6 +196,30 @@ def create_user_by_role():
     db.session.add(u)
     db.session.commit()
     return jsonify({'success': True, 'user': u.to_dict()}), 201
+
+
+@app.route('/api/auth/users/<int:uid>/status', methods=['PUT'])
+def toggle_user_active_status(uid):
+    data = request.get_json() or {}
+    actor_role = (data.get('actorRole') or session.get('role') or '').strip()
+
+    if actor_role == 'kadrlar':
+        allowed_roles = KADRLAR_CREATABLE_ROLES
+    elif actor_role == 'ish_boshqaruvchi':
+        allowed_roles = ISH_BOSHQARUVCHI_CREATABLE_ROLES
+    else:
+        return jsonify({'error': 'Sizda xodim holatini o‘zgartirish huquqi yo‘q'}), 403
+
+    target = User.query.get(uid)
+    if not target:
+        return jsonify({'error': 'Foydalanuvchi topilmadi'}), 404
+
+    if target.role not in allowed_roles:
+        return jsonify({'error': 'Siz ushbu lavozimdagi xodimni bloklay olmaysiz'}), 403
+
+    target.is_active = bool(data.get('isActive', False))
+    db.session.commit()
+    return jsonify({'success': True, 'user': target.to_dict()})
 
 
 @app.route('/api/auth/change-password', methods=['POST'])

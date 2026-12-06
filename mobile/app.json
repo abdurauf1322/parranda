@@ -6,6 +6,12 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/4f2e4a80-5860-40fc-ae24-07fde83d483e"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "uz.uychiparranda.mobile",
