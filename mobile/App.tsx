@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { StatusBar, ActivityIndicator, View, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StatusBar, ActivityIndicator, View, Platform, Text, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -21,78 +21,166 @@ import { COLORS } from './src/theme';
 
 const Tab = createBottomTabNavigator();
 
-function MainTabs() {
+function MainTabs({
+  activeTab,
+  onSelectTab,
+}: {
+  activeTab: string;
+  onSelectTab: (name: string) => void;
+}) {
   const { user } = useAuth();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 768;
   const rc = getRoleConfig(user?.role);
   const allowed = rc.allowedTabs;
+
+  const omborTitle =
+    rc.showWeightsTab && !rc.showInventoryTab
+      ? 'Vazn'
+      : rc.showInventoryTab && !rc.showWeightsTab
+        ? 'Ombor'
+        : 'Ombor & Vazn';
+
+  const sidebarItems = [
+    { key: 'Asosiy', label: 'Asosiy', Icon: Home },
+    { key: 'Topshiriqlar', label: 'Topshiriqlar', Icon: CheckSquare },
+    { key: 'OmborVazn', label: omborTitle, Icon: Boxes },
+    { key: 'Chat', label: 'Chat', Icon: MessageSquare },
+    { key: 'Koproq', label: 'Ko‘proq', Icon: Menu },
+  ].filter((item) => allowed.includes(item.key as any));
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <TopBar />
-      <Tab.Navigator
-        screenOptions={{
-          headerShown: false,
-          tabBarStyle: {
-            backgroundColor: COLORS.bg,
-            borderTopColor: COLORS.border,
-            borderTopWidth: 1,
-            height: 64,
-            paddingBottom: 8,
-            paddingTop: 6,
-          },
-          tabBarActiveTintColor: COLORS.primary,
-          tabBarInactiveTintColor: COLORS.textDim,
-          tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
-        }}
-      >
-        {allowed.includes('Asosiy') && (
-          <Tab.Screen
-            name="Asosiy"
-            component={AsosiyScreen}
-            options={{
-              tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
+      <View style={{ flex: 1, flexDirection: isWide ? 'row' : 'column' }}>
+        {isWide && (
+          <View
+            style={{
+              width: 224,
+              backgroundColor: COLORS.surface,
+              borderRightWidth: 1,
+              borderRightColor: COLORS.border,
+              paddingVertical: 16,
+              paddingHorizontal: 12,
+              gap: 6,
             }}
-          />
+          >
+            <Text
+              style={{
+                color: COLORS.textDim,
+                fontSize: 10,
+                fontWeight: '800',
+                letterSpacing: 0.8,
+                paddingHorizontal: 10,
+                marginBottom: 4,
+              }}
+            >
+              BO‘LIMLAR
+            </Text>
+            {sidebarItems.map(({ key, label, Icon }) => {
+              const active = activeTab === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() => onSelectTab(key)}
+                  activeOpacity={0.8}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 11,
+                    paddingVertical: 12,
+                    paddingHorizontal: 12,
+                    borderRadius: 12,
+                    backgroundColor: active ? 'rgba(34, 197, 94, 0.14)' : 'transparent',
+                    borderWidth: 1,
+                    borderColor: active ? 'rgba(34, 197, 94, 0.4)' : 'transparent',
+                  }}
+                >
+                  <Icon color={active ? COLORS.primary : COLORS.textDim} size={19} />
+                  <Text
+                    style={{
+                      color: active ? COLORS.primary : COLORS.textMuted,
+                      fontSize: 14,
+                      fontWeight: active ? '800' : '600',
+                    }}
+                  >
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         )}
-        {allowed.includes('Topshiriqlar') && (
-          <Tab.Screen
-            name="Topshiriqlar"
-            component={TopshiriqlarScreen}
-            options={{
-              tabBarIcon: ({ color, size }) => <CheckSquare color={color} size={size} />,
+
+        <View style={{ flex: 1 }}>
+          <Tab.Navigator
+            screenOptions={{
+              headerShown: false,
+              tabBarStyle: isWide
+                ? { display: 'none' }
+                : {
+                    backgroundColor: COLORS.bg,
+                    borderTopColor: COLORS.border,
+                    borderTopWidth: 1,
+                    height: 64,
+                    paddingBottom: 8,
+                    paddingTop: 6,
+                  },
+              tabBarActiveTintColor: COLORS.primary,
+              tabBarInactiveTintColor: COLORS.textDim,
+              tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
             }}
-          />
-        )}
-        {allowed.includes('OmborVazn') && (
-          <Tab.Screen
-            name="OmborVazn"
-            component={OmborVaznScreen}
-            options={{
-              title: rc.showWeightsTab && !rc.showInventoryTab ? 'Vazn' : rc.showInventoryTab && !rc.showWeightsTab ? 'Ombor' : 'Ombor & Vazn',
-              tabBarIcon: ({ color, size }) => <Boxes color={color} size={size} />,
-            }}
-          />
-        )}
-        {allowed.includes('Chat') && (
-          <Tab.Screen
-            name="Chat"
-            component={ChatScreen}
-            options={{
-              tabBarIcon: ({ color, size }) => <MessageSquare color={color} size={size} />,
-            }}
-          />
-        )}
-        {allowed.includes('Koproq') && (
-          <Tab.Screen
-            name="Koproq"
-            component={KoproqScreen}
-            options={{
-              title: 'Ko‘proq',
-              tabBarIcon: ({ color, size }) => <Menu color={color} size={size} />,
-            }}
-          />
-        )}
-      </Tab.Navigator>
+          >
+            {allowed.includes('Asosiy') && (
+              <Tab.Screen
+                name="Asosiy"
+                component={AsosiyScreen}
+                options={{
+                  tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
+                }}
+              />
+            )}
+            {allowed.includes('Topshiriqlar') && (
+              <Tab.Screen
+                name="Topshiriqlar"
+                component={TopshiriqlarScreen}
+                options={{
+                  tabBarIcon: ({ color, size }) => <CheckSquare color={color} size={size} />,
+                }}
+              />
+            )}
+            {allowed.includes('OmborVazn') && (
+              <Tab.Screen
+                name="OmborVazn"
+                component={OmborVaznScreen}
+                options={{
+                  title: omborTitle,
+                  tabBarIcon: ({ color, size }) => <Boxes color={color} size={size} />,
+                }}
+              />
+            )}
+            {allowed.includes('Chat') && (
+              <Tab.Screen
+                name="Chat"
+                component={ChatScreen}
+                options={{
+                  tabBarIcon: ({ color, size }) => <MessageSquare color={color} size={size} />,
+                }}
+              />
+            )}
+            {allowed.includes('Koproq') && (
+              <Tab.Screen
+                name="Koproq"
+                component={KoproqScreen}
+                options={{
+                  title: 'Ko‘proq',
+                  tabBarIcon: ({ color, size }) => <Menu color={color} size={size} />,
+                }}
+              />
+            )}
+          </Tab.Navigator>
+        </View>
+      </View>
     </View>
   );
 }
@@ -100,6 +188,7 @@ function MainTabs() {
 function RootNavigator() {
   const { user, loading } = useAuth();
   const navRef = useRef<NavigationContainerRef<any>>(null);
+  const [activeTab, setActiveTab] = useState<string>('Asosiy');
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -195,8 +284,21 @@ function RootNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navRef}>
-      {user ? <MainTabs /> : <LoginScreen />}
+    <NavigationContainer
+      ref={navRef}
+      onStateChange={() => {
+        const name = navRef.current?.getCurrentRoute()?.name;
+        if (name) setActiveTab(name);
+      }}
+    >
+      {user ? (
+        <MainTabs
+          activeTab={activeTab}
+          onSelectTab={(name) => navRef.current?.navigate(name as never)}
+        />
+      ) : (
+        <LoginScreen />
+      )}
     </NavigationContainer>
   );
 }
