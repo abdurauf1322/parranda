@@ -35,6 +35,7 @@ import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import { getRoleConfig } from '../config/roleConfig';
 import { CameraCaptureModal } from '../components/CameraCaptureModal';
+import { AddEmployeeCard } from '../components/AddEmployeeCard';
 import {
   AttendanceRecord,
   PersonalNote,
@@ -250,6 +251,10 @@ export const KoproqScreen: React.FC = () => {
       </View>
 
       {/* Foto-Hisobotlar Galereyasi (har doim ko'rinadi) */}
+      <View style={{ marginBottom: 14 }}>
+        <AddEmployeeCard onAdded={loadData} />
+      </View>
+
       <View style={[styles.section, CARD_SHADOW]}>
         <View style={styles.secHeader}>
           <ImageIcon size={16} color={COLORS.sky} />

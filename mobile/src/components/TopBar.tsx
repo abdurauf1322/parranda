@@ -31,7 +31,7 @@ export const TopBar: React.FC = () => {
             <Egg size={18} color="#090E1A" strokeWidth={2.5} />
           </View>
           <View>
-            <Text style={styles.title}>UYCHI PARRANDA</Text>
+            <Text style={styles.title} numberOfLines={1}>UYCHI PARRANDA</Text>
             <View style={styles.liveRow}>
               <View style={styles.liveDot} />
               <Text style={styles.liveText}>Jonli boshqaruv</Text>
@@ -49,7 +49,7 @@ export const TopBar: React.FC = () => {
               <Text style={styles.userName} numberOfLines={1}>
                 {user.fullName.split(' ')[0]}
               </Text>
-              <Text style={styles.roleText}>
+              <Text style={styles.roleText} numberOfLines={1}>
                 {ROLE_LABELS[user.role] || user.role}
               </Text>
             </View>
@@ -75,27 +75,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
   },
   brand: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   logoBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     backgroundColor: COLORS.amber,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
     color: COLORS.text,
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
   liveRow: {
     flexDirection: 'row',
@@ -117,34 +120,37 @@ const styles = StyleSheet.create({
   right: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexShrink: 0,
   },
   badge: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 9,
     alignItems: 'flex-end',
+    maxWidth: 102,
   },
   userName: {
     color: COLORS.text,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
-    maxWidth: 120,
+    maxWidth: 90,
   },
   roleText: {
     color: COLORS.primary,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '600',
+    maxWidth: 90,
   },
   logoutBtn: {
-    padding: 9,
+    padding: 8,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 9,
   },
   aiBtn: {
     flexDirection: 'row',
@@ -153,9 +159,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.amberSoft,
     borderWidth: 1,
     borderColor: 'rgba(245,158,11,0.4)',
-    paddingHorizontal: 9,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: 9,
   },
   aiBtnText: {
     color: COLORS.amber,
