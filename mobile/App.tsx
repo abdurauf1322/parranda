@@ -31,7 +31,7 @@ function MainTabs({
   const { user } = useAuth();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(width < 768);
   const rc = getRoleConfig(user?.role);
   const allowed = rc.allowedTabs;
 
@@ -53,113 +53,102 @@ function MainTabs({
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <TopBar />
-      <View style={{ flex: 1, flexDirection: isWide ? 'row' : 'column' }}>
-        {isWide && (
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        <View
+          style={{
+            width: sidebarCollapsed ? (isWide ? 68 : 54) : (isWide ? 224 : 184),
+            backgroundColor: COLORS.surface,
+            borderRightWidth: 1,
+            borderRightColor: COLORS.border,
+            paddingVertical: 12,
+            paddingHorizontal: sidebarCollapsed ? 6 : 10,
+            gap: 6,
+          }}
+        >
           <View
             style={{
-              width: sidebarCollapsed ? 68 : 224,
-              backgroundColor: COLORS.surface,
-              borderRightWidth: 1,
-              borderRightColor: COLORS.border,
-              paddingVertical: 14,
-              paddingHorizontal: sidebarCollapsed ? 10 : 12,
-              gap: 6,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: sidebarCollapsed ? 'center' : 'space-between',
+              paddingHorizontal: sidebarCollapsed ? 0 : 8,
+              marginBottom: 6,
             }}
           >
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: sidebarCollapsed ? 'center' : 'space-between',
-                paddingHorizontal: sidebarCollapsed ? 0 : 8,
-                marginBottom: 6,
-              }}
-            >
-              {!sidebarCollapsed && (
-                <Text
-                  style={{
-                    color: COLORS.textDim,
-                    fontSize: 10,
-                    fontWeight: '800',
-                    letterSpacing: 0.8,
-                  }}
-                >
-                  BO‘LIMLAR
-                </Text>
-              )}
-              <TouchableOpacity
-                onPress={() => setSidebarCollapsed((v) => !v)}
-                activeOpacity={0.8}
+            {!sidebarCollapsed && (
+              <Text
                 style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: 8,
-                  backgroundColor: COLORS.bg,
-                  borderWidth: 1,
-                  borderColor: COLORS.borderStrong,
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  color: COLORS.textDim,
+                  fontSize: 10,
+                  fontWeight: '800',
+                  letterSpacing: 0.8,
                 }}
               >
-                {sidebarCollapsed ? (
-                  <ChevronRight color={COLORS.textMuted} size={16} />
-                ) : (
-                  <ChevronLeft color={COLORS.textMuted} size={16} />
+                BO‘LIMLAR
+              </Text>
+            )}
+            <TouchableOpacity
+              onPress={() => setSidebarCollapsed((v) => !v)}
+              activeOpacity={0.8}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 8,
+                backgroundColor: COLORS.bg,
+                borderWidth: 1,
+                borderColor: COLORS.borderStrong,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {sidebarCollapsed ? (
+                <ChevronRight color={COLORS.textMuted} size={16} />
+              ) : (
+                <ChevronLeft color={COLORS.textMuted} size={16} />
+              )}
+            </TouchableOpacity>
+          </View>
+          {sidebarItems.map(({ key, label, Icon }) => {
+            const active = activeTab === key;
+            return (
+              <TouchableOpacity
+                key={key}
+                onPress={() => onSelectTab(key)}
+                activeOpacity={0.8}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                  gap: 11,
+                  paddingVertical: 12,
+                  paddingHorizontal: sidebarCollapsed ? 0 : 12,
+                  borderRadius: 12,
+                  backgroundColor: active ? 'rgba(34, 197, 94, 0.14)' : 'transparent',
+                  borderWidth: 1,
+                  borderColor: active ? 'rgba(34, 197, 94, 0.4)' : 'transparent',
+                }}
+              >
+                <Icon color={active ? COLORS.primary : COLORS.textDim} size={19} />
+                {!sidebarCollapsed && (
+                  <Text
+                    style={{
+                      color: active ? COLORS.primary : COLORS.textMuted,
+                      fontSize: 14,
+                      fontWeight: active ? '800' : '600',
+                    }}
+                  >
+                    {label}
+                  </Text>
                 )}
               </TouchableOpacity>
-            </View>
-            {sidebarItems.map(({ key, label, Icon }) => {
-              const active = activeTab === key;
-              return (
-                <TouchableOpacity
-                  key={key}
-                  onPress={() => onSelectTab(key)}
-                  activeOpacity={0.8}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
-                    gap: 11,
-                    paddingVertical: 12,
-                    paddingHorizontal: sidebarCollapsed ? 0 : 12,
-                    borderRadius: 12,
-                    backgroundColor: active ? 'rgba(34, 197, 94, 0.14)' : 'transparent',
-                    borderWidth: 1,
-                    borderColor: active ? 'rgba(34, 197, 94, 0.4)' : 'transparent',
-                  }}
-                >
-                  <Icon color={active ? COLORS.primary : COLORS.textDim} size={19} />
-                  {!sidebarCollapsed && (
-                    <Text
-                      style={{
-                        color: active ? COLORS.primary : COLORS.textMuted,
-                        fontSize: 14,
-                        fontWeight: active ? '800' : '600',
-                      }}
-                    >
-                      {label}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
+            );
+          })}
+        </View>
 
         <View style={{ flex: 1 }}>
           <Tab.Navigator
             screenOptions={{
               headerShown: false,
-              tabBarStyle: isWide
-                ? { display: 'none' }
-                : {
-                    backgroundColor: COLORS.bg,
-                    borderTopColor: COLORS.border,
-                    borderTopWidth: 1,
-                    height: 64,
-                    paddingBottom: 8,
-                    paddingTop: 6,
-                  },
+              tabBarStyle: { display: 'none' },
               tabBarActiveTintColor: COLORS.primary,
               tabBarInactiveTintColor: COLORS.textDim,
               tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
