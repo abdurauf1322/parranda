@@ -65,9 +65,9 @@ export const TuxumManagerPlanCard: React.FC = () => {
   return (
     <View style={[styles.card, CARD_SHADOW]}>
       <View style={styles.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Egg size={16} color={COLORS.amber} />
-          <Text style={styles.title}>TUXUM JO‘NATISH REJASI (@tuxumchi)</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+          <Egg size={15} color={COLORS.amber} />
+          <Text style={styles.title} numberOfLines={1}>TUXUM REJASI (@tuxumchi)</Text>
         </View>
         <TouchableOpacity
           style={styles.editBtn}
